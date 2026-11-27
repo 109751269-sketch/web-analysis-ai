@@ -13,14 +13,19 @@
 | 牛客 nowcoder.com | 无需登录 | — | 2026-11-27 | ✅ | 公开 JSON API |
 | X / twitter.com | `profiles/x.com` | 浏览器 profile | 2026-11-20 | 未复验 | — |
 
-## 表 2 · profile 目录实况（2026-11-27 清点）
+## 表 2 · profile 目录实况（2026-11-27 清理后）
 
-| 目录 | 用途 | 有无登录态 |
-|---|---|---|
-| `profiles/maimai.cn` | 脉脉专用 | ✅ 有 |
-| `profiles/x.com` | X 专用 | 有（未复验） |
-| `profiles/unified` | 曾规划的"统一 profile" | ❌ **空壳**，2026-11-27 实测无任何站点登录 |
-| `profiles/unified2` / `uni9223` / `uni9224` | 历史实验残留 | 未知，不要用 |
+**规则：只保留有登录态的那一份，多余的一律移到 `profiles/_archive/`（不删，可回滚）。**
+
+| 目录 | 用途 | 有无登录态 | 状态 |
+|---|---|---|---|
+| `profiles/maimai.cn` | 脉脉专用（**唯一真源**） | ✅ 有效至 2026-12-26 | 保留 |
+| `profiles/x.com` | X 专用 | 有（未复验） | 保留 |
+| `profiles/_archive/unified` | 曾规划的"统一 profile" | ❌ 空壳 | 已归档 |
+| `profiles/_archive/unified2` / `uni9223` / `uni9224` | 历史实验残留 | 未知 | 已归档 |
+
+> 归档目录 **不要** 用来抓数。`--doctor` 会检查 `profiles/` 下是否有未登记的目录并告警。
+> 需要彻底删除以腾空间时：`rm -rf profiles/_archive`（约 1.6 GB）。
 
 ## 表 3 · 端口约定
 

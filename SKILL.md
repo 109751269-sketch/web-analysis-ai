@@ -383,7 +383,30 @@ node lib/research.js --company=携程 --out=F:/crawler/output/xxx  # 指定输�
 |---|---|---|---|
 | `maimai.js` | Next.js RSC 流拦截 | 是 | — |
 | `nowcoder.js` | 公开 JSON API | 否 | 不需要（无风控） |
-| `xiaohongshu.js` | 搜索 API（须带 xsec_token） | 是 | ✅ 461 / 验证码跳转 |
+| `xiaohongshu.js` | 搜索 API（须带 xsec_token）+ DOM 时间补齐 | 是 | ✅ 461 / 验证码跳转 |
+
+### 小红书能力矩阵（2026-11-27 并入 `xiaohongshu-grab`，**此后只维护本 skill**）
+
+`xiaohongshu-grab` 的 B 路线（CDP 关键词搜索 + 分组报告）里，有 5 项能力是本 skill 原先没有的，已全部并入 `lib/sites/xiaohongshu.js`：
+
+| 能力 | 函数 | 触发方式 | 说明 |
+|---|---|---|---|
+| **多关键词扩量 + 去重** | `collectNotes(page, kws, opts)` | 默认启用（`--xhs-keywords` 多值） | 搜索页**滚动不续拉**（反复滚只返回同一批 ~30 条），扩量只能靠关键词矩阵 → 按 `note id` 去重。**不要写滚动循环** |
+| **近 N 天新鲜度过滤** | `parseAgeDays` / `filterFresh` | `--xhs-fresh=14` | 时间文案取自 `DIV.time`（`刚刚/12分钟前/3小时前/4天前/昨天/08-24`）；详见下方坑 |
+| **低质帖过滤** | `filterLowQuality` | 默认启用 | 标题 <4 字、纯符号、「好价分享」类样板帖 |
+| **CSV / JSONL 导出** | `toCsv` / `toJsonl` | `--xhs-export=csv,jsonl` | 落 `<out>/notes.csv`（带 BOM，Excel 直开）/ `notes.jsonl` |
+| **按热度优先读详情** | — | 默认启用 | 详情配额先给点赞高的，别浪费在 0 赞帖 |
+
+**未覆盖（这些 `xiaohongshu-grab` 也做不了，别承诺）**：榜单类（爆款/低粉/账号榜）、对标账号推荐、违禁词库检测、封面图分析、A 路线的 `agent-reach` 后端。图片/视频内容一律拿不到，只拿文字。
+
+**新增参数**：
+
+| 参数 | 默认 | 说明 |
+|---|---|---|
+| `--xhs-fresh` | 0（不限） | 只要近 N 天的笔记；严格模式，解析不出时间的默认丢弃 |
+| `--xhs-fresh-keep-null` | 关 | 保留无时间字段的帖子（宁多勿少时用） |
+| `--xhs-per-kw` | 30 | 每关键词最多取多少条进池 |
+| `--xhs-export` | `csv,jsonl` | 导出格式，留空则只出 json |
 
 **加新站点**：在 `lib/sites/` 建 `<host>.js`，导出 `{ name, collect... }`，再在 `research.js` 里挂一段。
 **同时必须**：建 `sites/<host>.md` 分册（见 §1.0），记录连接方式、节流参数、风控信号、已知坑。
