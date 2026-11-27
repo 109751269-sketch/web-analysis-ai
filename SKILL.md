@@ -110,10 +110,12 @@ description: Agent 主导的网页抓取与分析工作流（引擎=执行代码
 
 | 检查项 | 命令/位置 | 不满足时 |
 |---|---|---|
-| 引擎就位 | 本 skill 基目录 `lib/`（9 个 js；`node_modules`/`package.json` 同在基目录，**无 `project/`**） | 缺失则告知用户需还原引擎 |
+| 引擎就位 | 本 skill 基目录 `lib/`（**14 个根级 js + `lib/sites/` 4 个站点模块**；`node_modules`/`package.json` 同在基目录，**无 `project/`**） | 缺失则告知用户需还原引擎 |
 | 依赖已装 | 引擎根 `node_modules` 存在 | 引擎根执行 `npm install`（含 playwright 浏览器：`npx playwright install chromium`） |
+| **登录态台账** | **`profiles/LEDGER.md`（开工前必读，禁止临场猜 profile）** | 无则新建，并从 `profiles/*/Default/Network/Cookies` 的修改时间反推登录态落点 |
+| **登录态自检** | `node lib/research.js --doctor [--cdp-maimai=URL]`（不烧风控配额） | 报"无 access_token"→ 先核对 profile 是否用错，再考虑让用户扫码 |
 | 工作区就位 | `F:\despseekharness\crawler`（tasks/ 与 output/ 所在目录） | 不存在则创建 `tasks/`、`output/` |
-| 经验文档 | 引擎内读 `EXPERIENCE.md` + `playbooks/` | 无则跳过，新站点按 §7 适配 |
+| 经验文档 | 引擎内读 `EXPERIENCE.md` + `playbooks/` + `sites/<host>.md` | 无则跳过，新站点按 §7 适配 |
 | 任务定义 | 工作区 `tasks/<任务>.json`（模板见 Phase 2） | 由 agent 按 §3 生成 |
 | 会话文件 | skill 目录内 `cookies/<host>.json`（标准位置与格式见 `references/cookie-guide.md`）或任务里 `authFile`/`cookiesText` | 没有则匿名模式（提示用户可能拿不到登录内容） |
 
@@ -252,8 +254,14 @@ description: Agent 主导的网页抓取与分析工作流（引擎=执行代码
 - 挂载期间浏览器被占用（窗口会被驱动）；仍需**串行**执行，不要与其他抓取任务并行开车。
 - 不推荐「复制主 Chrome profile / 解 Cookies 库」路线：Chrome 127+ App-Bound 加密使 cookie 无法离线解密，且运行中 Cookies 库被锁（实测 `Device or resource busy`）。
 
-> **2026-09-12 更新（降级为备选）**：CDP 挂载需要用户每次带 `9222` 重启主 Chrome，仪式成本高；且**从工具无法启动浏览器**（WorkBuddy Job Object 会在调用返回时回收子进程，Chrome 一并返回即死）。
+> **2026-09-12 更新（降级为备选）**：CDP 挂载需要用户每次带 `9222` 重启主 Chrome，仪式成本高；当时实测**从工具前台启动浏览器会被 WorkBuddy Job Object 回收**（调用返回即死）。
 > **默认改为 Phase 3.3 持久化 profile**。CDP 仅在「用户主 Chrome 必须保持登录且不能重启」时才用。
+>
+> **2026-11-27 更正（重要，推翻上面"无法自起"的结论）**：用**后台任务方式**启动可以存活——
+> `Bash(command=..., run_in_background=true)` 直接跑 `chrome.exe --remote-debugging-port=9222 --user-data-dir=<非默认路径>`，
+> 实测端口正常返回 `Chrome/158`，并能被 `connectOverCDP` 稳定挂载、跑完整轮抓取（脉脉 19 篇详情 + 小红书 24 篇）。
+> **前提**：必须用**非默认 user-data-dir**（Chrome 137+ 禁止默认 profile 开调试端口），且**只启动独立 profile，绝不 taskkill 用户主 Chrome**。
+> 一键命令见 `tools/start-crawl-chrome.cmd`。
 
 ### Phase 3.3 — 持久化 profile（默认登录方案，2026-09-12 起优先）
 
@@ -279,7 +287,41 @@ description: Agent 主导的网页抓取与分析工作流（引擎=执行代码
 禁止ＣＤＰ/持久化混用：**串行**，同一 profile 一次只能跑一个任务；并发会让新实例以
 `browserType.launchPersistentContext: Target page, context or browser has been closed` 直接失败。
 
-### Phase 3.3.1 — 统一登录态（2026-11-09 起，多站点首选）
+### Phase 3.3.0 — 登录态单一真源（2026-11-27 定版，**优先级高于 3.3 与 3.3.1**）
+
+> **起因（真实事故）**：2026-11-27 抓金蝶口碑时，用户的脉脉登录态在 `profiles/maimai.cn`，agent 却按 §3.3.1「统一 profile 首选」启动了空的 `profiles/unified` → 7 个专题全部 0 帖，并误判为「脉脉要求每天登录」，差点让用户白扫一次码。切回正确 profile 后立即恢复。
+> 教训详见 `EXPERIENCE.md` §五十七。
+
+**铁律一条：开工前先读 `profiles/LEDGER.md`，按台账取 profile，禁止临场选。**
+
+```
+<引擎根>/profiles/LEDGER.md    ← 站点 → profile / cookie 文件 → 最后验证时间
+```
+
+**自检命令（不烧风控配额，不打开页面）**：
+
+```bash
+node lib/research.js --doctor
+# 输出每站的 profile 路径、Cookies 库修改时间、access_token 是否存在及到期时间
+```
+
+**判据（30 秒分辨"用错 profile"和"真过期"）**：
+
+| 现象 | 结论 | 动作 |
+|---|---|---|
+| 目标 profile 的 Cookies 库是**几分钟前刚建**、约 20KB | agent 用错了 profile（空库） | 换成台账里的 profile，**不要**让用户扫码 |
+| Cookies 库是**上次登录时间**，含 `access_token` | 登录态在 | 查端口/参数，不是登录问题 |
+| `access_token` 缺失或已过期 | 真过期 | 走 Phase 5，让用户扫一次 |
+
+**脉脉 token 生命周期（别被短效字段骗）**：`access_token` / `u` 约 **30 天**（决定登录）；`seid` / `session` 是 **24h 级**，过期也能正常浏览，**不能作为登录失效依据**。
+
+**2026-11-27 台账实况**：脉脉 → `profiles/maimai.cn`；小红书 → `cookies/xiaohongshu.json`（需注入）；`profiles/unified` 是**空壳**。
+
+### Phase 3.3.1 — 统一登录态（2026-11-09 方案，**已被 3.3.0 收口**）
+
+> ⚠️ **2026-11-27 更正**：本节描述的 `profiles/unified` **目前没有装任何站点的登录态**（实测空库）。它的价值是"如果你决定要合并登录态，可以合并到它"，**不是"开箱即用的首选"**。
+> 在合并真正完成、并写进 `profiles/LEDGER.md` 之前，**一律按台账逐站取 profile**。
+> 另：`C:\Users\sun\.agents\skills\...` 与 `C:\Users\sun\.workbuddy\skills\...` 是同一份（Junction），路径不要混写成"两个不同位置"。
 
 > **为什么改**：此前每个站点一个 profile（`profiles/maimai.cn`、`cdp-profile`），分裂成 2~3 个登录态，用户要重复登录。**实测：所有站点可共用一个 user-data-dir**，只要用 CDP 挂载模式即可。
 
@@ -323,14 +365,17 @@ node lib/research.js --company=携程 --out=F:/crawler/output/xxx  # 指定输�
 
 | 参数 | 默认 | 说明 |
 |---|---|---|
-| `--company` | 必填 | 公司名 |
+| `--company` | 必填 | 公司名（`--doctor` 时可省略） |
 | `--out` | `output/research_<公司>_<日期>` | 输出目录 |
 | `--cdp` | `http://127.0.0.1:9222` | CDP 地址 |
+| `--cdp-maimai` / `--cdp-xhs` | 同 `--cdp` | 指定某站单独端口（不同 profile 并存时用） |
 | `--sites` | `maimai,nowcoder,xiaohongshu` | 渠道白名单 |
 | `--skip-comments` | 关 | 加此 flag 则只抓正文 |
 | `--xhs-keywords` | `<公司> 工作体验,<公司> 加班,<公司> 值得去吗` | 小红书关键词 |
 | `--mm-scrolls` | 30 | 脉脉滚动轮次 |
 | `--xhs-detail` | 15 | 小红书每关键词抓多少篇详情 |
+| **`--doctor`** | 关 | **登录态自检**：逐站报 profile / Cookies 库时间 / `access_token` 到期，不打开页面 |
+| **`--no-xhs-inject`** | 关 | 关掉小红书 cookie 自动注入（默认会把 `cookies/xiaohongshu.json` 注入 CDP context） |
 
 **站点模块**（`lib/sites/`）：
 

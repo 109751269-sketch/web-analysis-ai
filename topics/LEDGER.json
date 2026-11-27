@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "updatedAt": "2026-11-13",
+  "updatedAt": "2026-11-26",
   "note": "专题状态台账。开工前先读这里判断做到哪一步、从哪继续。数据大文件不进 git，只登记路径与体积。",
   "topics": [
     {
@@ -15,17 +15,19 @@
       "dataSize": "约 40M（raw 不入库）",
       "runs": [
         "2026-11-11",
-        "2026-11-13"
+        "2026-11-13",
+        "2026-11-15"
       ],
-      "latestRun": "2026-11-13",
+      "latestRun": "2026-11-15",
       "stats": {
         "accounts": 96,
         "predictions": 341,
         "qualified": 1,
         "observing": 11,
-        "insufficient": 84,
-        "cycleSettledMedian": 0,
-        "pending": 75
+        "signalLib": 36,
+        "signalGradeA": 10,
+        "signalStable": 5,
+        "fundingRows": 7870
       },
       "reproduce": [
         "cd C:/Users/sun/.agents/skills/web-analysis-ai/topics/btc-analyst",
@@ -34,11 +36,14 @@
         "node score_periodic.js --asof=YYYY-MM-DD --window=365   # 出能力快照"
       ],
       "next": [
-        "每月 1 日自动出快照（automation 已建：02 博主能力月度快照）",
-        "持续把每日抓取的观点写入 state/calls_ledger.json，累计 60/90 天后自动可结算",
-        "样本达标账号从 1 个涨上来之后，观察榜才可转正榜"
+        "每月 1 日出能力快照（automation 已建）",
+        "每日观点写入 state/calls_ledger.json，60 天后结算",
+        "新增信号按 SIGNAL_SPEC 六步走",
+        "补数据源：Coinbase 溢价、稳定币市值、链上估值"
       ],
-      "config": "topics/btc-analyst/scoring.config.json"
+      "config": "topics/btc-analyst/scoring.config.json",
+      "spec": "topics/btc-analyst/SIGNAL_SPEC.md",
+      "changelog": "topics/btc-analyst/CHANGELOG.md"
     },
     {
       "slug": "maimai-workplace",
@@ -85,7 +90,8 @@
         "F:\\despseekharness\\crawler\\output\\x_24h_20261109",
         "F:\\despseekharness\\crawler\\output\\x_recent_500",
         "F:\\despseekharness\\crawler\\output\\x_btc_2026",
-        "F:\\despseekharness\\crawler\\output\\x_btc_20261112"
+        "F:\\despseekharness\\crawler\\output\\x_btc_20261112",
+        "F:\\despseekharness\\crawler\\output\\x_btc_20261115"
       ],
       "dataSize": "34M",
       "runs": [
@@ -94,11 +100,17 @@
         "2026-11-09",
         "2026-11-10",
         "2026-11-11",
-        "2026-11-12"
+        "2026-11-12",
+        "2026-11-15"
       ],
+      "latestRun": "2026-11-15",
       "stats": {
         "latestPosts": 600,
-        "recent500": 505
+        "recent500": 505,
+        "latestClean": 489,
+        "latestBtcPosts": 100,
+        "latestOpinionPosts": 71,
+        "stance": "偏空 38 / 中性 29 / 偏多 24 / 分歧 9"
       },
       "next": [
         "每期简报的「观点-账号」结构化，供 btc-analyst 消费",
@@ -113,7 +125,11 @@
       "findings": "topics/company-reviews/FINDINGS.md",
       "dataDirs": [
         "F:\\despseekharness\\crawler\\output\\nowcoder",
-        "F:\\despseekharness\\crawler\\output\\jobui"
+        "F:\\despseekharness\\crawler\\output\\jobui",
+        "F:\\despseekharness\\crawler\\output\\xhs_xqd_20261126",
+        "F:\\despseekharness\\crawler\\output\\maimai_xqd_20261126",
+        "F:\\despseekharness\\crawler\\output\\nowcoder_xqd",
+        "F:\\despseekharness\\crawler\\output\\xingqudao_20261126"
       ],
       "dataSize": "45M",
       "stats": {
@@ -122,14 +138,26 @@
         "jobuiIds": 17,
         "coverageMaxPct": 80.5,
         "coverageTypicalPct": 13,
-        "tagsCaveat": "站点全站自报计数，非实抓样本统计"
+        "tagsCaveat": "站点全站自报计数，非实抓样本统计",
+        "xingqudao_xhsNotes": 344,
+        "xingqudao_xhsDetails": 10,
+        "xingqudao_xhsComments": 472,
+        "xingqudao_mmPosts": 20,
+        "xingqudao_mmComments": 41,
+        "xingqudao_verdict": "有条件推荐 / 组织不稳 / 非首选",
+        "xingqudao_report": "F:/despseekharness/crawler/output/xingqudao_20261126/report.html"
       },
       "next": [
+        "兴趣岛尽调已完成（2026-11-26）；如需可补抓小红书剩余 24 篇详情（须冷却 + 真人路径）",
         "TODO-1 职友集剩余公司 ID（>=25s 间隔）",
         "TODO-2 牛客裁员正则去污染",
         "TODO-3 growthScore 改走岗位细分薪资",
         "TODO-6 岗位细分薪资批量采集"
-      ]
+      ],
+      "runs": [
+        "2026-11-26"
+      ],
+      "latestRun": "2026-11-26"
     },
     {
       "slug": "xhs",
@@ -151,6 +179,86 @@
       "next": [
         "TODO-5 按分诊规则补抓详情，覆盖率提到可用水平",
         "每批检查 RiskControlError，触发即停"
+      ]
+    },
+    {
+      "slug": "ctrip-vs-mashang",
+      "title": "携程金融 vs 马上消费（口碑+政策）",
+      "status": "active",
+      "doc": "topics/ctrip-vs-mashang/TOPIC.md",
+      "dataDirs": [
+        "F:/despseekharness/crawler/output/ctrip_ms_20261118"
+      ],
+      "dataSize": "约 1.5M",
+      "runs": [
+        "2026-11-18",
+        "2026-11-18-v2",
+        "2026-11-18-v3",
+        "2026-11-18-v4"
+      ],
+      "latestRun": "2026-11-18-v4",
+      "stats": {
+        "nowcoderPosts": 150,
+        "nowcoderComments": 770,
+        "maimaiBlocks": 135,
+        "maimaiCommentPosts": 47,
+        "maimaiComments": 826,
+        "xhsNotes": 138,
+        "evidence": 93,
+        "ctripScore": 4.68,
+        "mashangScore": 3.93,
+        "policies": 8
+      },
+      "reproduce": [
+        "cd F:/despseekharness/crawler",
+        "node nc_pull_fin.js",
+        "node nc_harvest_fin.js",
+        "node nc_comments_fin.js",
+        "./mm_run2.sh \"携程金融\" \"马上消费\" \"携程 裁员\" \"携程 年终奖\" \"马上消费 裁员\" \"携程金融 应届\"",
+        "node mm_parse_comments.js -v",
+        "node score_manual_v2.js",
+        "node build_ctrip_ms_report.js"
+      ],
+      "next": [
+        "小红书详情正文（需 xsec_token）",
+        "补 2026 下半年在职语料",
+        "政策季度复核 + 携程反垄断整改进展",
+        "评论打分模型化（当前为人工核验）"
+      ]
+    },
+    {
+      "slug": "maimai-wide-corpus",
+      "title": "脉脉广撒网评论语料库（全公司×全岗位）",
+      "status": "active",
+      "doc": "topics/maimai-wide-corpus/TOPIC.md",
+      "dataDirs": [
+        "F:/despseekharness/crawler/output/maimai_wide_20261118"
+      ],
+      "dataSize": "约 500M（html 快照）",
+      "runs": [
+        "2026-11-18"
+      ],
+      "latestRun": "2026-11-18",
+      "stats": {
+        "keywords": 58,
+        "posts": 977,
+        "detailPages": 463,
+        "deduped": 401,
+        "comments": 13578,
+        "coverage": "95.7%",
+        "index": "_index.json"
+      },
+      "reproduce": [
+        "cd F:/despseekharness/crawler",
+        "curl -s --noproxy 127.0.0.1 http://127.0.0.1:9222/json/version  # 确认 CDP",
+        "CONC=4 node mm_cdp_harvest.js 2026 maimai_wide_kw.txt 10",
+        "node mm_parse_wide.js"
+      ],
+      "next": [
+        "同事圈采集（webcid=8ffuxL9L 返回 406，需排查鉴权）",
+        "补马上消费语料（2026年仅38条评论）",
+        "小红书详情正文（需 xsec_token）",
+        "职友集岗位薪资（IP风控）"
       ]
     }
   ]

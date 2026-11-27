@@ -12,9 +12,11 @@
 |---|---|---|---|---|
 | `btc-analyst` | 推特 BTC 博主预测能力评测（v4 大周期口径） | 🟢 月度快照自动出榜 | `F:/despseekharness/crawler/` | [README](btc-analyst/README.md) · [结论](btc-analyst/FINDINGS.md) · [口径](btc-analyst/SCORING.md) |
 | `maimai-workplace` | 脉脉抓帖+评论、职场/公司评价 | 🟢 四个专题已采，分析待做 | `output/maimai_topic_*`、`output/maimai_*_comments/` | [TOPIC.md](maimai-workplace/TOPIC.md) |
-| `x-recent-opinion` | 推特近期帖子找观点（24h 时间线） | 🟢 多轮已采，观点聚合待做 | `output/x_24h_*`、`output/x_recent_500/` | [TOPIC.md](x-recent-opinion/TOPIC.md) |
+| `x-recent-opinion` | 推特近期帖子找观点（24h 时间线） | 🟢 多轮已采，11-15 急跌专题出了简报 | `output/x_24h_*`、`output/x_recent_500/`、`output/x_btc_20261115/` | [TOPIC.md](x-recent-opinion/TOPIC.md) |
 | `company-reviews` | 牛客 + 职友集公司评价与薪资 | 🟡 15 家已采，若干口径待修 | `output/nowcoder/`、`output/jobui/` | [TOPIC.md](company-reviews/TOPIC.md) |
 | `xhs` | 小红书关键词搜索 + 详情 | 🟡 列表已采，详情覆盖率低 | `output/xhs/` | [TOPIC.md](xhs/TOPIC.md) |
+| `ctrip-vs-mashang` | 携程金融 vs 马上消费（口碑+政策） | 🟢 首轮完成，脉脉语料待补 | `output/ctrip_ms_20261118/` | [TOPIC.md](ctrip-vs-mashang/TOPIC.md) |
+| `maimai-wide-corpus` | 脉脉广撒网语料库（全公司×全岗位 2026） | 🟢 95.7% 覆盖率，可分析 | `output/maimai_wide_20261118/` | [TOPIC.md](maimai-wide-corpus/TOPIC.md) |
 
 ## 状态图例
 

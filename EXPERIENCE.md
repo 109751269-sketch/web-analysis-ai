@@ -392,7 +392,13 @@ node lib/check-links.js <dir> --json            # 程序化读取
 **纪律（新增）**：口径修正必须**同时重算数据 + 图表 + 叙述**三者，只补文字注释等于没修——用户第二次追问即因此。自检清单：① 指标定义写进页面 ② 图表 JSON 与叙述数字同源 ③ `render_check.js` 通过 ④ 关键数字全局 grep 无残留旧值。
 
 
-### 十二·补 (2026-09-11) 关键坑：引擎/工具无法自起浏览器
+### 十二·补 (2026-09-11) 关键坑：引擎/工具无法自起浏览器　【过时 · 2026-11-27 已推翻，见 §五十七 + SKILL.md §3.2 更正】
+
+> **本条结论已被推翻，保留作对照。** 2026-11-27 实测：用 `Bash(run_in_background=true)` 直接跑
+> `chrome.exe --remote-debugging-port=9222 --user-data-dir=<非默认路径>`，**进程存活、端口正常返回 `Chrome/158`**，
+> 并成功完成整轮抓取（脉脉 19 篇详情 + 小红书 24 篇）。前台调用仍会被回收，**后台托管才行**。
+> 一键命令：`tools/start-crawl-chrome.cmd`（固定端口+固定 profile，**不 taskkill 任何 Chrome**）。
+
 - **现象**：从工具里 `Start-Process` / 后台 `&` / `run_in_background` 启 Chrome，调用一返回 Chrome 进程即被杀（`chrome_count=0`）。WorkBuddy 用 Job Object 回收子进程，连 `Start-Process` 派生的进程也会被带走。`cmd.exe` 调用被安全策略直接拦截（"bypasses command validation"）。
 - **推论**：**浏览器只能由用户经资源管理器双击启动**（explorer 启动的进程不在工具 Job 内 → 存活）。引擎侧所有"我来起 Chrome"的尝试必然失败，别再试。
 - **修正**：`tools/start-chrome-cdp.cmd` 升级 v2 = one-click 全自动：先 probe 9222（已就绪则直接结束）→ 有残留则 `taskkill /F /IM chrome.exe` → `start "" chrome --remote-debugging-port=9222 ...` → 循环 10 秒 curl 验证。用户双击即视为同意重启 Chrome。
@@ -555,6 +561,7 @@ node lib/check-links.js <dir> --json            # 程序化读取
 
 **实现**：工作区 `harvest_search_dji.js`（v2）——Stage A 滚动收卡片 → Stage B 逐卡 popup 抓正文+评论 → `popup.close()` + `closeExtras()`；已有记录评论数不足时**自动补抓**（`refilledAt`）；重复率≥90%（每 10 条评估）自动停并打 `[需向用户确认]`。
 **评论抓取率**：小帖 100%，大帖（80/49 评论）只能拿到 40%~60%（评论区懒加载 + 楼中楼限制），已尽力展开仍不全——报告里需标注。
+> ⚠️ **2026-11-18 补充**：这个 40%~60% 是**引擎 `lib/comments.js` 已尽力展开**的结果，不是随便写的脚本能达到的。自写的简化版 expand 脚本实测只有 **4.8%**（声明 18,650 / 实抓 898）。低于 40% 说明 expand 逻辑有缺陷，不是「正常损耗」。详见 §四十九。
 
 ## 二十九、专题 feed 上限攻坚（2026-09-13，「我来爆个料」SxAXPZZ2）
 
@@ -1019,3 +1026,1032 @@ node xhs_human_crawl.js --max=60 --max-seconds=2400
 node harvest_comments_v5.js --resume --max-seconds=2400
 ```
 命中判据：小红书跑过 48 篇仍 `461=0 / captcha=false` → 证明有效的是「改请求特征」而非「调慢」；脉脉 v5 报告里 `companies` 覆盖数十家而非只剩大疆。若账号已被标记，改任何参数都无效，必须人工扫码解封。
+
+---
+
+## 四十一、牛客搜索接口是公司口碑的**唯一有效入口**（2026-11-18 实测）
+
+| 场景 | 现象 | 对策（下次直接这么做） |
+|---|---|---|
+| 想拿「某公司/某业务线」的员工评价 | 公司评价页 `/experience/company/evaluation/list` 数据极薄：携程 `total=114`（站点自报 tag 合计 711），马上消费 **`total=1`** | **不要只跑评价页**。真正的语料在搜索接口：`POST /pc/search` body `{query, type:'all', page}`，返回的 `rc_type 201/207` 记录里 `data.momentData.content` / `data.contentData.content` 是**完整正文**（不是摘要）。同一关键词翻 4 页即够 |
+| 拿这些帖的评论 | `comment/list-by-page?entityId=<cid>&entityType=<et>`，`entityType` 传错（如统一传 250）**返回空数组且不报错** | `entityType` 必须取**记录自身的 `contentType`**（74 = momentData 路径，250 = contentData 路径）。两种都要试，实测 337 帖里 36 帖有评论、共 253 条 |
+| 判定「这个词搜出来的帖是否真相关」 | 搜索按相关度返回，会混入投递流水账（「携程…字节…美团…马上消费」）、内推广告、八股面经 | 过滤三件套：① 相关性正则 `携程金融|携程.{0,6}(消费金融|小贷|拿去花|支付|风控|金融)|马上消费`；② 内推广告 `内推码|投递链接|招募|速速投递` 且正文 <400 字；③ 评论 `^(m|mark|插眼|蹲)$`。实测 337 → 150 相关，马上消费 70 帖里 7 条是内推广告（10%） |
+
+---
+
+## 四十二、求职语料上的自动极性不可信，必须人工核验（2026-11-18）
+
+| 场景 | 现象 | 对策 |
+|---|---|---|
+| 用 `polarity_lib.js` 对牛客求职帖做方面级打分 | 噪声大到影响结论：**疑问句判正**（「对应届友好吗」「组里氛围啥的咋样啊」）、**引述判正**（「据说技术部加班比较狠且没有加班费」命中"没"字否定式）、**上下文串味**（「广告、优惠券等业务」被算进"福利待遇"）、**投递流水账**被记成公司评价 | 自动版只能当**对照**，不能当结论。自动 n 虚高 2–3 倍（携程"工作强度"自动 29 条 vs 实际 10 条）。做法：先跑自动版定位热点维度 → 人工通读原文逐条判定 → 产出 `score_manual.json`，**每条证据带原文与出处日期**。核验版与自动版净比方向大体一致但强度差异显著（携程"薪资"自动 −0.27、人工 +0.33，方向反了） |
+| 判据 | 若自动版与人工版在某维度**方向相反**，说明该维度样本里问句/引述占比高，自动版整条作废 | 报告里两套都列，标注「以人工版为准」，并写明自动版的四类噪声实例 |
+
+---
+
+## 四十三、脉脉话题页改版：滚动不加载，搜索页成唯一入口（2026-11-18 实测）
+
+| 场景 | 现象 | 对策 |
+|---|---|---|
+| 用 `maimai_rsc_collect.js` 抓话题页 | `topic-detail/12dLH8oC3/crtime` 首屏只渲染 **11 张 `div.bg-card`**；`window.scrollTo(0, 99999)` 等 10 秒后仍是 11 张，`document.body.scrollHeight` 恒为 2967；注入 fetch/XHR hook 后滚动**零请求** | **老方案（滚 60 轮）已失效**，不要再跑。卡片无 `a[href]`，只能点进详情页 |
+| 想从话题页拿详情链接 | `querySelectorAll('div.bg-card a[href*=gossip-detail]')` 全部返回 null | 话题页卡片是 `div[role=button]` 无 href。**引擎 `lib/comments.js` 的 `detailEntry: click` 档仍可用**，但要逐张点 |
+| 找替代入口 | `/web/search_center?type=gossip&query=<kw>` 可用，结果块是 `li.list-group-item` | 每关键词固定 **20 条**、无分页、滚动不加。**摘要被截断（带 `...`）**，全文必须进 `gossip-detail/<id>?egid=<egid>` |
+| 小红书详情 | 直连 `explore/<id>` → **404**（`/404?source=/404/sec_...`） | 必须从搜索结果页 `<a href>` 取**带 `xsec_token`** 的完整 URL。搜索页 `section` 只给标题+作者+日期+点赞，**不给正文** |
+
+---
+
+## 四十四、bsk 严格观察协议不适合批量滚动（2026-11-18）
+
+| 现象 | 根因 | 对策 |
+|---|---|---|
+| 每次 `evaluate` 都报 `observation_required` | 必须先用 `cooperate sync` 拿**当次**的 `context_id` + 顶层 `observation_id`，滚动后 DOM 变化即失效 | 写包装脚本：先 sync 解析两个 id，再 `evaluate --context --observation`。本会话已落 `crawler/bsk_eval.sh` |
+| 带 `await sleep` 的长脚本超时后 daemon 卡死 | 报 `operation_settling`（`settling_method: tool.evaluate`），`cooperate sync` 连续失败 30 秒+ | **`bsk session stop <id>` 解**。**单次 evaluate 控制在 5 秒内**，批量滚动改用 Playwright 直连 |
+| 想用 Playwright 直连绕过 | 本机主 Chrome **未开 9222 端口**，`connectOverCDP` 全部 `ECONNREFUSED` | 要么用户带 `--remote-debugging-port=9222` 重启（Chrome 137+ 还要求非默认 user-data-dir），要么老老实实用 bsk |
+| `bsk open` 反复 `not_found` / `permission_denied` | 同一个 tab 的 session 状态在 open/navigate 之间不一致 | 先 `bsk session list` 看有没有残留 session，`bsk session stop --all` 再重开 |
+
+**bsk 能做的**：单次 DOM 读（`bsk read --selector`，纯 CSS 查询不执行 JS，不受观察协议约束）、短 evaluate（<5s）、`get-html`（一次拿全页 HTML，配合本地 RSC 解析）。
+**bsk 不适合**：多轮滚动采集、需要 DOM 变化的批量操作。
+
+---
+
+## 四十五、脉脉评论采集：React fiber 是唯一可靠入口（2026-11-18 打通）
+
+> 背景：脉脉评论这件事在 TODO 里挂了很久（TODO-3 / TODO-CTRIP-1），三次尝试才打通。
+
+### 45.1 三次尝试与失败原因
+
+| 尝试 | 方案 | 结果 | 根因 |
+|---|---|---|---|
+| v0 | 引擎 `lib/comments.js` + Playwright 持久化 profile | ❌ | `profiles/maimai.cn`、`profiles/unified`、`cookies/maimai.json` **全部过期**，跳 `/platform/login` |
+| v1 | bsk `read --selector "li.list-group-item"` | ❌ 返回 0 | **`bsk read` 在会话切换后失效**。每次 `bsk open` 新建 session，旧 observation 的目标已死 |
+| v2 | bsk `evaluate` 读 React fiber + `bsk get-html` | ✅ | — |
+
+### 45.2 关键发现：搜索页数据在 React fiber 里
+
+脉脉 `/web/search_center` 是 SSR 渲染，**HTML 里没有** `gossip-detail` 链接、没有 `egid`、没有帖子 id。但每条结果 `li.list-group-item` 挂着 React 内部实例：
+
+```js
+var li = document.querySelectorAll('li.list-group-item')[0];
+var k = Object.keys(li).filter(x => /^__reactInternalInstance/.test(x))[0];
+var n = li[k];
+for (var i = 0; i < 10 && n; i++) {
+  var p = n.memoizedProps;
+  if (p && p.gossip) {
+    var g = p.gossip.gossip || p.gossip;
+    // g.id (gid) / g.egid / g.text (全文!) / g.total_cnt (评论数)
+    // g.username / g.profession / g.crtime_string / g.likes
+    break;
+  }
+  n = n.return;
+}
+```
+
+**注意 `p.gossip.gossip` 的双层结构** —— `p.gossip` 是包装对象（含 `gid` + `searchItem`），真正的帖子数据在 `p.gossip.gossip`。
+
+### 45.3 三条硬规则
+
+**① `egid` 每帖独立，不能复用**
+
+拿 A 帖的 `egid` 拼 B 帖的 URL → 页面显示「请求出错」。必须从**同一帖**的 React state 取。详情页 URL 格式：
+
+```
+https://maimai.cn/community/gossip-detail/<gid>?egid=<egid>&gid=<gid>
+```
+
+**② 每次 `bsk open` 前必须 `bsk session stop --all`**
+
+不 stop 会复用旧 tab，`open` 返回成功但 URL 不变（停在搜索页）。这是「抓 8 帖全是同一页内容」的根因。
+
+**③ 抓正文用 `bsk get-html --session <SID>`，不要用 `bsk read`**
+
+`get-html` 只按 session 读当前 DOM，不受严格观察协议约束；`read` 需要 observation，会话切换后失效。
+
+### 45.4 详情页文本结构（解析依据）
+
+```
+...导航... / 返回 / <作者> / <日期> / <帖子正文> / 发布于 / <地区> / <赞数> /
+你觉得这条帖子： / 符合事实...AI创作 / ****·xx员工 / 切换 / 友善发言 / @AI小脉 / 发送 / 评论
+→ 评论区分界
+<作者> [<身份>] <内容> [回复人] [：回复内容] <日期> <地区>
+<作者> [<身份>] <内容> ... <日期> <地区>
+...
+```
+
+**解析要点**：
+- 按**日期行**切块（`YYYY-MM-DD` 或 `N小时前`），每块末尾是日期
+- 地区行（北京/上海/广东…）**会与块边界错位**，必须 `while (isLoc(ls[0])) ls.shift()` 剥掉再解析，不能整块跳过（跳过会丢 3/4 评论）
+- 楼中楼格式：`<被回复人> / ：<回复内容>`，用 `^[：:]` 定位
+- 必须过滤的噪音：侧边栏（`Laura` `AkulakuTalent` `薪易通业务员` `新希望慧农` `北京迦美之地`）、弹窗残留（`没有更多了` `Close` `二级评论弹窗` `拖动标题栏`）
+
+### 45.5 实测产出
+
+单关键词「携程金融」→ 搜索页 20 条 → 取评论数 >0 的 10 帖 → 抓到 **482 条评论（404 条有效）**，声明评论数合计约 600，覆盖率约 80%。
+
+### 45.6 下次怎么做
+
+```bash
+cd F:/despseekharness/crawler
+./mm_run2.sh "关键词1" "关键词2"   # 全流程：搜索→队列→详情→get-html→解析
+node mm_parse_comments.js -v        # 解析 + 查看样例
+```
+
+---
+
+## 四十六、脉脉采集的完整踩坑清单（2026-11-18 全程实录）
+
+> 本文是 §四十五 的补充，记录**实际执行中遇到的每一个坑**，按出现顺序。
+> 下次接手直接跳过这些。
+
+### 46.1 环境与登录
+
+| 坑 | 现象 | 解法 |
+|---|---|---|
+| 持久化 profile 全部失效 | `profiles/maimai.cn`、`profiles/unified`、`cookies/maimai.json` 访问任何社区页都跳 `/platform/login` | **改用 bsk 驱动用户主 Chrome**（用户已登录），不要再修 profile |
+| 主 Chrome 没开 9222 | `chromium.connectOverCDP` 全部 `ECONNREFUSED` | Chrome 137+ 强制非默认 user-data-dir 才允许调试端口。要么让用户重启带参数，要么老老实实用 bsk |
+| 小红书「电脑设备登录超限」+ 300012 | 同上，profile 失效 | 小红书同理，用 bsk 走主 Chrome |
+
+### 46.2 bsk 会话管理（最大的坑源）
+
+| 坑 | 现象 | 根因 | 解法 |
+|---|---|---|---|
+| **`bsk open` 返回成功但 URL 不变** | 抓 8 帖全是同一页内容 | 复用旧 tab | **每次 `open` 前必须 `bsk session stop --all`** |
+| `bsk read` 全部返回 0 | `items` 空数组 | 会话切换后 observation 失效 | **改用 `bsk get-html --session <SID>`** |
+| `observation_required` 反复报 | 每个 evaluate 前都要 sync | 严格观察协议 | 写 `bsk_eval.sh` 包装：先 sync 取 `context_id` + `observation_id`，再 evaluate |
+| **`session_busy` 死锁** | `session already has an unfinished command`，`daemon restart` 也解不开 | 一个 `evaluate` 命令在浏览器里挂死，daemon 认为还在跑 | **`bsk daemon restart` + 等 30-60 秒**。如果还卡，说明有后台 shell 脚本在抢 session |
+| 长 `evaluate` 卡死 daemon | 带 `await sleep` 的 40 轮滚动超时后，`cooperate sync` 持续失败 30 秒+ | evaluate 没有超时保护 | **单次 evaluate 控制在 5 秒内**；批量滚动改用多次短调用 |
+| **多个 shell 脚本并发抢 session** | 后台任务跑着，前台命令全部 `session_busy` | bsk 一个浏览器只能有一个活跃 session | **串行执行**。要并行只能开多个浏览器实例（bsk 目前不支持） |
+
+### 46.3 数据提取
+
+| 坑 | 现象 | 解法 |
+|---|---|---|
+| 搜索页 HTML 里没有帖子 id | `gossip-detail` 引用 0 个，`egid` 0 个 | 数据在 **React fiber**：`li['__reactInternalInstance$xxx']` → 沿 `return` 链找 `memoizedProps.gossip.gossip` |
+| `memoizedProps.gossip` 是双层结构 | 直接取 `p.gossip.id` 是 undefined | 必须 `p.gossip.gossip` 才是真数据（`p.gossip` 是包装对象，含 `gid` + `searchItem`） |
+| **`egid` 复用导致「请求出错」** | 拿 A 帖 egid 访问 B 帖 → 页面显示「请求出错」 | `egid` **每帖独立**，必须从同帖 React state 取 |
+| 话题页滚动不加载 | 首屏 11 张 `div.bg-card`，`window.scrollTo(0,99999)` 等 10 秒仍是 11 张，注入 fetch/XHR hook 后滚动零请求 | **话题页是分页/懒加载，不靠滚动**。只能拿首屏 11 条，或用 `/hot` 排序 |
+| 话题页卡片无 `a[href]` | `querySelectorAll('div.bg-card a[href*=gossip-detail]')` 全 null | 卡片是 `div[role=button]`，只能点进详情。数据同样在 React fiber |
+| 搜索 API 返回空 | `groundhog/search/web/s_pb` 返回 `{"result":"ok"}` 15 字节 | `targetid` 必须配合正确的 session，直接 fetch 无效。**放弃 API 路线，走 React fiber** |
+
+### 46.4 文本解析
+
+| 坑 | 现象 | 解法 |
+|---|---|---|
+| 「评论」标记被 UI 过滤器吃掉 | 评论区切分点找不到，评论数 0 | 「评论」既是 UI 元素也是分界标记，**不能放进 UI 黑名单** |
+| 地区行与评论块边界错位 | 解析出的评论作者变成「北京」「上海」 | `while (isLoc(ls[0])) ls.shift()` **剥掉后继续**，不能整块跳过（跳过会丢 3/4 评论） |
+| 侧边栏噪音混入评论 | 评论里出现「Laura AkulakuTalent 薪易通业务员…」 | 加 `NOISE_PAT` 正则过滤：`Laura\|AkulakuTalent\|薪易通业务员\|新希望慧农\|北京迦美之地\|maimai\.cn\/tousu` |
+| 弹窗残留 | 「没有更多了 Close 二级评论弹窗 拖动标题栏」 | 同上，加进 `NOISE_PAT` |
+| 楼中楼结构 | `<被回复人> / ：<回复内容>` 混在正文里 | 用 `^[：:]` 定位，拆成 `主发言 ｜ 回复人：回复内容` |
+
+### 46.5 关键词搜索 vs 话题页（重要）
+
+| 维度 | 关键词搜索 | 话题页 |
+|---|---|---|
+| 内容时效 | **旧**（按相关度排序，2021 年的帖排前面） | **新**（`/crtime` 是最新序） |
+| 单次产量 | 20 条/关键词，可取 10 帖详情 | 首屏 11 条，**无法滚动加载** |
+| 覆盖 | 可定向（搜公司名/岗位名） | 只能拿话题内最新 |
+| 适用 | 补历史、找特定主题 | **时效性分析**（如「2026 年现状」） |
+
+**结论：做「某公司现在怎么样」的分析，话题页比关键词搜索更准。** 关键词搜索会把你带到 2021-2022 年的帖。
+
+### 46.6 时间成本实测
+
+| 操作 | 耗时 |
+|---|---|
+| 单个关键词：搜索页 open + 提取列表 | 约 10 秒 |
+| 单帖详情：open + 展开 + get-html | 约 12-15 秒 |
+| 单关键词（10 帖） | 约 2.5 分钟 |
+| 58 关键词 × 10 帖 = 580 帖 | **约 2.5 小时**（实测 8 分钟只跑完 5 个关键词） |
+
+**提速建议**：
+- 减少每关键词帖数（10 → 5）
+- 跳过 `bsk session stop --all`（只在 URL 没变时才需要）
+- 用 `--timeout` 缩短单步等待
+
+---
+
+## 四十七、关键词搜索 vs 话题页：时效性实测结论（2026-11-18 推翻先前假设）
+
+> 用户担心「关键词搜索都是旧消息」。**实测证明这个担心不成立**，但要分清关键词类型。
+
+### 47.1 实测数据
+
+对 7 个大厂名做关键词搜索，抓前 20 条结果的时间分布：
+
+| 关键词 | 帖子数 | 时间范围 |
+|---|---:|---|
+| 字节跳动 | 20 | 2026-03-24 ~ 2026-11-10 |
+| 腾讯 | 19 | 2026-04-16 ~ 2026-11-16 |
+| 阿里巴巴 | 19 | 2026-02-24 ~ 2026-11-15 |
+| 拼多多 | 19 | 2026-05-09 ~ 2026-11-15 |
+| 美团 | 16 | 2026-04-17 ~ 2026-10-15 |
+| 快手 | 19 | 2026-03-11 ~ 2026-11-11 |
+| 小红书 | 17 | 2026-02-17 ~ 2026-11-07 |
+
+**全部是 2026 年内容，最新到 2026-11-16（抓取当天 2026-11-18）。**
+
+### 47.2 但「携程金融」这个关键词有旧帖
+
+同一批次，「携程金融」搜出来的前 10 帖里有 2021-2022 年的。
+
+**原因**：脉脉搜索是**相关度排序**，不是时间排序。
+- **高频词**（公司名）：新帖多、互动多 → 相关度高 → 排前面
+- **低频词**（「携程金融」这种细分词）：总帖量少 → 2021 年那条 171 赞的帖相关度仍然最高 → 排第一
+
+### 47.3 结论
+
+| 场景 | 用什么 | 理由 |
+|---|---|---|
+| 抓公司整体口碑（字节/腾讯/美团…） | **关键词搜索** ✅ | 高频词，返回的都是新帖 |
+| 抓细分业务线（携程金融/马上消费/某 BU） | 关键词搜索 + **按 `crtime_string` 过滤年份** | 低频词会带出旧帖，必须过滤 |
+| 抓「今天/本周在聊什么」 | 话题页 `/crtime` | 唯一保证最新，但只有首屏 11 条 |
+
+**做法**：关键词搜索后，用 `posts.filter(p => p.time.startsWith('2026'))` 过滤，只留目标年份。`mm_wide_v2.sh` 已内置（第二个参数 `YEAR_MIN`）。
+
+### 47.4 话题页的两个硬限制（实测）
+
+1. **只有首屏 11 条**，`window.scrollTo(0, 99999)` 等 10 秒仍 11 条，注入 fetch/XHR hook 后滚动**零请求**
+2. **React fiber 遍历会卡死**：在话题页对 `div.bg-card` 做 15 层 `return` 链遍历时，`bsk evaluate` 超时且 daemon 进入 `session_busy` 死锁，`daemon restart` 也要等 30-60 秒
+
+**所以话题页只适合「看一眼今天有什么」，不适合批量采集。**
+
+### 47.5 搜索页「时间排序」按钮不可用
+
+点击「时间排序」后：
+- 列表项从 20 变成 0
+- `document.body.innerText` 只剩 1835 字符
+- URL 跳到 `/community/gossip-detail/<gid>`（**误触进了详情页**）
+
+**不要点时间排序按钮**。要按时间筛就在本地过滤 `crtime_string`。
+
+---
+
+## 四十八、CDP 直连：不打扰用户主 Chrome 的批量方式（2026-11-18 实测）
+
+> 背景：脉脉评论采集时引擎的持久化 profile / cookies 全部过期，需要一条不杀用户 Chrome 的批量路径。
+
+### 48.1 方案：新开独立 Chrome 实例
+
+```powershell
+Start-Process 'C:\Program Files\Google\Chrome\Application\chrome.exe' -ArgumentList `
+  '--remote-debugging-port=9222', `
+  '--remote-allow-origins=*', `
+  '--user-data-dir=C:\Users\sun\.agents\skills\web-analysis-ai\profiles\unified2', `
+  '--no-first-run','--no-default-browser-check'
+```
+
+特点：
+- 独立进程、独立 user-data-dir、独立端口 → 不影响用户主 Chrome
+- 用户只需在新窗口登录一次（脉脉 / 小红书），登录态存在 `profiles/unified2`
+- Chrome 137+ 要求非默认 user-data-dir 才允许调试端口，这条正好满足
+
+验证：
+
+```bash
+curl -s --noproxy 127.0.0.1 http://127.0.0.1:9222/json/version | grep webSocketDebuggerUrl
+```
+
+### 48.2 Playwright 直连骨架
+
+```js
+const { chromium } = require('<SKILL>/node_modules/playwright');
+const browser = await chromium.connectOverCDP('http://127.0.0.1:9222');
+const ctx = browser.contexts()[0];      // 复用已登录的 context
+const page = await ctx.newPage();
+
+await page.goto(searchUrl, { waitUntil: 'domcontentloaded', timeout: 40000 });
+await sleep(3500);
+const posts = await page.evaluate(EXTRACT_FN);   // React fiber 提取
+
+for (const p of posts) {
+  await page.goto(`https://maimai.cn/community/gossip-detail/${p.gid}?egid=${p.egid}&gid=${p.gid}`);
+  await sleep(2500);
+  await page.evaluate(EXPAND_FN);                // 展开评论
+  const html = await page.content();
+  fs.writeFileSync(`html/${tag}_${p.gid}.json`, JSON.stringify({ html }));
+}
+await page.close();
+await browser.close();   // 只关 page，不关浏览器
+```
+
+### 48.3 与 bsk 逐条驱动的耗时对照（实测）
+
+| 方式 | 9 个关键词耗时 | 折算 58 个 |
+|---|---|---|
+| bsk 逐条驱动 | 约 25 分钟 | 2.5-3 小时 |
+| Playwright 直连 | 约 3 分钟 | 约 20-25 分钟 |
+
+差异来源：无 CLI 往返、无严格观察协议、无 session 切换。
+
+### 48.4 bsk 驱动主 Chrome 会让用户窗口闪烁
+
+bsk daemon 操作的是用户主 Chrome 的标签页，每次 `open` / `evaluate` 都会激活标签页。
+
+需要停止时：
+
+```bash
+bsk session stop --all
+bsk daemon stop
+```
+
+### 48.5 选档依据（引用 SKILL.md §3.4.1，不是新规则）
+
+SKILL.md 的评论采集三档：
+
+| 档 | 工具 | 适用条件 |
+|---|---|---|
+| A（默认） | 引擎 `lib/comments.js` | 有 `_link` 或卡片可点，10-200 篇 |
+| B | 引擎 + bsk 补漏 | A 跑完后覆盖率 < 70% 的那几篇 |
+| C | bsk 全程 | 无 href / closed shadow / 需人工验证 / **≤ 30 篇** |
+
+本次任务 580 篇，超出 C 档的 30 篇上限；A 档因 profile 过期不可用。这种情况应先与用户确认方案。
+
+### 48.6 文件
+
+| 脚本 | 用途 |
+|---|---|
+| `crawler/mm_cdp_harvest.js` | 脉脉评论批量采集（CDP + Playwright） |
+| `crawler/mm_extract_list.js` | React fiber 提取函数（bsk / Playwright 通用） |
+| `crawler/mm_parse_comments.js` | 文本 → 结构化帖子 + 评论 |
+
+---
+
+## 四十九、自写 expand 脚本的覆盖率陷阱（2026-11-18 实测，覆盖率 4.8%）
+
+### 49.1 问题
+
+抓了 448 个脉脉详情页，解析出 898 条评论，但声明评论总数是 18,650 —— **覆盖率只有 4.8%**。
+
+| 指标 | 数值 |
+|---|---:|
+| 声明评论 | 18,650 |
+| 实抓评论 | 898 |
+| **覆盖率** | **4.8%** |
+| 低于 50% 的帖子 | 401 / 441 |
+
+对比 EXPERIENCE.md §二十八 记录的基线：引擎 `lib/comments.js` 在大帖上是 **40%~60%**。
+
+**4.8% 远低于已知基线，说明不是「正常损耗」，是脚本有缺陷。**
+
+### 49.2 根因：三条叠加
+
+| # | 缺陷 | 表现 |
+|---|---|---|
+| 1 | **只点击不滚动** | 脉脉详情页评论是懒加载，不滚到底不触发加载；原 `EXPAND_FN` 只有 `click()` 没有 `scrollTo(0, scrollHeight)` |
+| 2 | **idle 阈值太早** | 3 轮无增长就退出，实测第 6 轮仍在增长 |
+| 3 | **没复用引擎实现** | 引擎 `expandComments` 有滚动 + 穿透 open shadow root + `textLen/blocks` 双指标 + `prevGrew` 时清标记重点；自写版全都没有 |
+
+### 49.3 实测：只要滚 + 点，就能持续增长
+
+单帖（声明 1189 条评论）逐轮观察：
+
+| 轮次 | 正文长度 | 点击次数 | 页面高度 |
+|---|---:|---:|---:|
+| 初始 | 921 | 0 | — |
+| 0 | 2,239 | 25 | 4,655 |
+| 2 | 3,740 | 31 | 7,550 |
+| 4 | 4,664 | 34 | 10,224 |
+| 5 | 5,156 | 35 | 11,561 |
+
+**每轮都在涨，说明只要不停滚 + 点就能继续加载。**
+
+### 49.4 修法
+
+```js
+var last=0, idle=0;
+for(var i=0;i<40;i++){                        // 轮数 20 → 40
+  window.scrollTo(0, document.body.scrollHeight);   // ← 关键：必须滚
+  await s(900);
+  var clicked=0;
+  document.querySelectorAll('span,div,a,button').forEach(function(e){
+    var t=(e.innerText||'').trim();
+    if(t.length<=25 && /查看全部|更多回复|展开|加载更多|点击查看/.test(t)){
+      try{e.click();clicked++}catch(x){}
+    }
+  });
+  await s(900);
+  var n=document.body.innerText.length;
+  if(n===last && clicked===0){ idle++; if(idle>=4) break; }  // 有按钮可点就不算 idle
+  else { idle=0; }
+  last=n;
+}
+```
+
+详情页等待也从 2500ms 提到 3000ms，展开后从 600ms 提到 1500ms。
+
+### 49.5 更好的做法：直接复用引擎
+
+```js
+const { expandComments } = require('<SKILL>/lib/comments.js');
+const stats = await expandComments(page, { expandIdleRounds: 4, delayMs: 900 }, log);
+// stats = { rounds, clicks, grewBy, stoppedBy, errors, clickFails }
+```
+
+引擎版已处理：
+- 滚动触发懒加载
+- 穿透 open shadow root 收集候选
+- `textLen + blocks` 双指标判增长
+- `prevGrew` 时清掉旧标记，允许无限加载型控件重复点
+- 点击用捕获监听校验是否送达
+
+**除非站点结构特殊到引擎跑不通，否则不要自己写 expand。**
+
+### 49.6 纪律：抓完立刻算覆盖率，不要等解析完
+
+这次的代价是：抓了 2 小时、解析完才发现 4.8%，然后全部重抓。
+
+**正确流程**：
+
+```
+抓 5-10 帖 → 立刻算覆盖率 → 达标再放量
+```
+
+判据：
+
+| 覆盖率 | 判断 |
+|---|---|
+| ≥ 70% | 正常，可以放量 |
+| 40%~70% | 引擎的正常水平（大帖楼中楼限制），可接受但要标注 |
+| **< 40%** | **脚本有缺陷，停止放量，先修 expand** |
+
+### 49.7 相关文件
+
+| 文件 | 说明 |
+|---|---|
+| `crawler/mm_cdp_harvest.js` | CDP 采集脚本（已修 expand） |
+| `crawler/mm_parse_wide.js` | 解析 + 覆盖率统计 |
+| `lib/comments.js` | **引擎的 expandComments，优先复用** |
+
+---
+
+## 五十、并行方案穷举：多实例互踢，多标签页可行（2026-11-18 实测）
+
+### 50.1 结论先行
+
+| 方案 | 可行 | 加速比 | 说明 |
+|---|---|---|---|
+| 多 Chrome 实例（不同 user-data-dir） | ❌ | — | 同账号登录互踢 |
+| 多 Chrome 实例（同一 user-data-dir） | ❌ | — | Chrome 单实例锁，第二个进程直接退出 |
+| **单实例 + 多标签页并发** | ✅ | **2.98x（3 并发）** | 共享 context，不互踢，不触发风控 |
+| 单实例串行 | ✅ | 1x | 最稳但最慢 |
+
+### 50.2 多实例互踢的实测
+
+开 3 个 Chrome 实例（9222 / 9223 / 9224），各用独立 user-data-dir（`profiles/uni9223`、`profiles/uni9224`），分别登录同一脉脉账号。
+
+**结果：在新实例登录后，9222 的会话立刻失效**，访问任何社区页都跳 `/platform/login`。
+
+根因：脉脉 session 绑定在**账号**上，不绑设备。后登录的实例会使先前所有 token 失效。多实例比多设备更危险 —— 它们是同时活跃的。
+
+### 50.3 多标签页并发的实测
+
+同一 `browser.contexts()[0]` 下开 3 个 page，并发 goto + 展开：
+
+| 组 | 3 帖耗时 | 正文长度 |
+|---|---:|---|
+| 串行 | 227.2s | — |
+| 并发（3 tab） | **76.2s** | 4407 / 2984 / 3115 |
+| **加速比** | **2.98x** | 全部完整抓到 |
+
+**无风控拦截，无页面互相干扰。** 因为多标签页共享同一 browser context，cookie / session 完全一致，不存在互踢。
+
+### 50.4 并发池写法
+
+```js
+const CONC = parseInt(process.env.CONC || '4', 10);
+let idx = 0;
+const todo = queue.filter(p => !fs.existsSync(htmlFile(p)));
+
+const workers = Array.from({ length: Math.min(CONC, todo.length || 1) }, async () => {
+  const wp = await ctx.newPage();
+  wp.setDefaultTimeout(30000);
+  while (true) {
+    const my = idx++;
+    if (my >= todo.length) break;
+    const p = todo[my];
+    await wp.goto(detailUrl(p), { waitUntil: 'domcontentloaded', timeout: 40000 });
+    await sleep(2500);
+    await wp.evaluate(EXPAND_FN).catch(() => { });
+    await sleep(1000);
+    fs.writeFileSync(htmlFile(p), JSON.stringify({ html: await wp.content() }));
+    await sleep(800);          // 拟人间隔
+  }
+  await wp.close().catch(() => { });
+});
+await Promise.all(workers);
+```
+
+关键点：
+- 每个 worker 一个 `page`，循环取任务（不是每个任务开一个 page）
+- `idx++` 是同步的，JS 单线程保证不重复
+- 每帖之间 `sleep(800)` 拟人
+
+### 50.5 推理纪律：先穷举方案，再从成本最低的开始验证
+
+**本次犯的错**：想到「多实例」→ 直接让用户登录 → 掉线 → 用户提醒才发现「多标签页」这个更简单、零成本的方案一直存在。
+
+**正确顺序**：
+
+```
+1. 列全所有可行方案（不要抓住第一个想到的就执行）
+2. 按「用户成本」从低到高排序：
+   - 多标签页     → 零用户成本（不需要重新登录）
+   - 多实例同 profile → 零成本但技术上不可行
+   - 多实例不同 profile → 高成本（用户要重新登录，且可能互踢）
+3. 从成本最低的开始验证
+4. 验证通过就用，不通过再升级
+```
+
+**做任何「让用户操作」的动作前，先自问**：
+- 这个操作有没有更便宜的替代？
+- 如果失败，用户的损失是什么（重新扫码 / 掉线 / 数据丢失）？
+- 能不能先做无损验证（比如开实例但不登录，看主实例是否受影响）？
+
+### 50.6 判断某站是否可并行多实例
+
+开第二个实例 → **先不登录** → 回第一个实例刷新页面：
+- 仍在线 → 再试登录，登录后立刻回查第一个
+- 跳登录页 → 单会话，只能串行或多标签页
+
+**做之前先问用户**：互踢的代价是用户要重新扫码，不能擅自操作。
+
+### 50.7 时间成本参考（脉脉，单实例）
+
+| 任务 | 串行 | 4 并发 |
+|---|---|---|
+| 448 帖详情（含展开评论） | 约 3 小时 | 约 45 分钟 |
+| 977 帖列表（只抓列表页） | 约 30 分钟 | 约 8 分钟 |
+
+## 五十一、方案穷举与成本排序：本次任务的四条方法论教训
+
+> 2026-11-18 用户连续追问三次，暴露出四类可复用的推理缺陷。这些不是技术问题，是流程问题。
+
+### 51.1 教训一：方案穷举，不要抓住第一个想到的就执行
+
+**反例（本次）**：
+
+```
+需求「加速抓取」→ 只想到「开多个浏览器实例」
+→ 直接让用户登录新实例
+→ 用户主实例掉线
+→ 用户提醒「单浏览器多标签页不行吗」
+→ 才发现这个零成本方案一直存在
+```
+
+**正确做法**：
+
+| 步骤 | 内容 |
+|---|---|
+| 1 | 列出所有可行方案，写在纸上（多实例 / 多标签页 / 单线程） |
+| 2 | 按**用户成本**排序（不需要用户操作的排前面） |
+| 3 | 从成本最低的开始验证 |
+| 4 | 通过就用，不通过再升级 |
+
+**自检问题**（做任何让用户操作的动作前）：
+- 有没有更便宜的替代方案？
+- 如果失败，用户损失什么（重新扫码 / 掉线 / 数据丢失）？
+- 能不能先做无损验证？
+
+### 51.2 教训二：抓完立刻算覆盖率，不要等解析完
+
+**反例（本次）**：抓了 2 小时、448 个详情页，解析完才发现评论覆盖率只有 4.8%（声明 18,650 / 实抓 898），然后全部重抓。
+
+**正确流程**：
+
+```
+抓 5-10 帖 → 立刻算覆盖率 → 达标再放量
+```
+
+**判据**：
+
+| 覆盖率 | 判断 | 动作 |
+|---|---|---|
+| ≥ 70% | 正常 | 放量 |
+| 40%~70% | 引擎的正常水平（大帖楼中楼限制） | 可放量，报告标注 |
+| **< 40%** | **脚本有缺陷** | **停止放量，先修 expand** |
+
+### 51.3 教训三：先看引擎有没有现成实现，再自己写
+
+**反例（本次）**：自己写 `EXPAND_FN`（只点击不滚动、无影子树穿透、单指标判增长），结果覆盖率 4.8%。引擎 `lib/comments.js` 的 `expandComments` 早就实现了全部能力。
+
+**复用检查清单**（写任何采集逻辑前）：
+
+| 能力 | 引擎是否已有 | 位置 |
+|---|---|---|
+| 展开评论 | ✅ `expandComments` | `lib/comments.js:309` |
+| 滚动触发懒加载 | ✅ 同上 | 内置 |
+| 穿透 open shadow root | ✅ 同上 | `walk(document)` |
+| 增长度量 | ✅ `textLen + blocks` 双指标 | 同上 |
+| 提取字段 | ✅ `extract.js` | `lib/extract.js` |
+| 日期过滤 | ✅ `datefilter.js` | `lib/datefilter.js` |
+
+**除非站点结构特殊到引擎跑不通，否则不要自己写。**
+
+### 51.4 教训四：判断「这个结论能不能进 SKILL.md」
+
+**反例（本次）**：把一次任务的临时结论（「CDP 优先于 lib/crawl.js」）写进 SKILL.md §0.3，并用了「必须」「绝对不要」这种措辞，推翻了用户 2026-10-29 定的规则。
+
+**规则**：
+
+| 内容类型 | 写哪里 | 判断依据 |
+|---|---|---|
+| 用户定的流程/偏好 | SKILL.md | **只有用户能改** |
+| 一次任务的经验/坑 | EXPERIENCE.md | agent 可写，但要中性描述 |
+| 站点特定配置 | `sites/<host>.md` / `playbooks/` | 实测可验证 |
+| 项目进度 | 工作区 `PROGRESS.md` + `topics/LEDGER.json` | 每次任务更新 |
+
+**写 EXPERIENCE.md 的措辞纪律**：
+- ✅ 「实测 X 方式比 Y 快 8 倍」
+- ✅ 「X 方式会触发 Z 问题，可改用 Y」
+- ❌ 「必须用 X」「绝对不要用 Y」「Y 是错误做法」
+
+**改 SKILL.md 前必须问用户。**
+
+### 51.5 本次任务的完整决策复盘
+
+| 阶段 | 我做的 | 应该做的 | 代价 |
+|---|---|---|---|
+| 选采集工具 | 引擎 profile 过期 → 直接改 bsk 全程 | 先穷举（引擎/CDP/bsk），按成本排序 | 慢 8-10 倍 + 3 次死锁 |
+| 让用户登录 | 开 2 个新实例直接让登录 | 先开实例不登录，验证主实例是否受影响 | 用户扫码 2 次 + 掉线 1 次 |
+| 并行方案 | 只想到多实例 | 列全（多实例/多标签页） | 多花 40 分钟 |
+| 写 expand | 自己写简化版 | 先看 `lib/comments.js` | 抓 2 小时白费 |
+| 验收 | 抓完 448 帖才看覆盖率 | 抓 5-10 帖先验收 | 全部重抓 |
+| 改规则 | 擅自改 SKILL.md | 先问用户 | 用户质疑，已回滚 |
+
+**共同点**：都是「跳过验证步骤，直接执行」。
+
+
+---
+
+## 五十二、本次任务的收工状态与未解问题（2026-11-18）
+
+> 用户决定当天收工。以下记录**未解决的问题**，避免下次误以为已完成。
+
+### 52.1 已完成
+
+| 项 | 数量 | 可信度 |
+|---|---:|---|
+| 关键词搜索列表 | 58 个 / 977 帖（全部 2026 年） | ✅ 高 |
+| 详情页快照 | 446 个 | ✅ 高 |
+| 结构化评论 | 1,134 条有效 | ⚠️ **覆盖率仅 6.5%，不可用于分析** |
+
+### 52.2 未解问题：覆盖率 6.5%
+
+**已排除的原因**：
+
+| 假设 | 验证方式 | 结果 |
+|---|---|---|
+| 后台标签页被 Chrome 限流 | 同一帖分别用后台/前台 tab 抓，对比字符数 | ❌ 排除：后台 10,223 vs 前台 12,569，差距不大 |
+| expand 函数没滚动 | 读代码 | ❌ 排除：函数里有 `scrollTo(0, scrollHeight)` |
+| 单帖本身评论少 | 单帖单独跑 | ❌ 排除：能到 10,000+ 字符 |
+
+**未验证的假设**：
+
+- **4 并发时 CPU/网络争抢**：每轮 900ms 等待不够，DOM 没渲染完就进入下一轮
+- **idle 判定提前退出**：`idle>=4` 可能在 DOM 还在增长时触发
+
+**验证方法**（下次第一件事）：单帖串行跑 10 轮，看每轮字符数增长曲线。
+
+### 52.3 教训：并发加速会掩盖单次质量问题
+
+**本次的因果链**：
+
+```
+为了提速 → 上 4 并发 → 覆盖率 6.5%
+```
+
+但单帖测试（串行）能到 10,000+ 字符，说明**串行是好的，并发把质量搞坏了**。
+
+**如果一开始就串行跑 10 帖验证覆盖率，会在 5 分钟内发现问题。** 我直接上了 4 并发跑 446 帖，2 小时后才发现。
+
+**纪律**：
+
+> **并发加速前，先用串行跑 5-10 帖验证质量。质量达标再上并发，且上并发后要重新抽检。**
+
+这条应该前置到任何「优化速度」的动作之前。
+
+### 52.4 数据可用性说明
+
+| 数据 | 能否用于分析 |
+|---|---|
+| `lists/*.json`（977 帖正文 + 元数据） | ✅ **可以**，正文完整 |
+| `html/*.json`（446 个详情页） | ⚠️ 正文可用，评论不全 |
+| `_wide_comments.json` | ❌ **不可用**，覆盖率 6.5% |
+
+**如果急需分析**：可以用 `lists/` 里的 977 帖正文做「帖级」分析（发帖内容、时间分布、公司/岗位分布），不依赖评论。评论维度的分析要等覆盖率修复。
+
+---
+
+## 五十三、脉脉/小红书登录态持久化：cookie 备份 + 注入恢复（2026-11-18 实测）
+
+### 53.1 结论：能持久化，不用每天扫码
+
+| 站点 | cookie 总数 | 持久 | SESSION | 关键凭证有效期 |
+|---|---:|---:|---:|---|
+| 脉脉 | 32 | 19 | 13 | `access_token` 至 **2026-12-18** |
+| 小红书 | 17 | 17 | 0 | `web_session` 至 **2027-11-18** |
+
+**脉脉的 `session` 是 SESSION 类型（浏览器关闭即失效），但 `access_token` 是持久的，而它才是真正的凭证。**
+
+### 53.2 实测：全新 profile + 注入备份 → 登录成功
+
+```js
+// 用全新临时 profile 模拟「明天新开浏览器」
+const b = await chromium.launchPersistentContext(tmp, { headless: true });
+await b.addCookies(backupCookies);
+const p = await b.newPage();
+await p.goto('https://maimai.cn/community/home/gossip');
+// → URL 仍是 /community/home/gossip，未跳 /platform/login ✅
+```
+
+**结论：SESSION 类型的 cookie 丢了不影响恢复，`access_token` 足够。**
+
+### 53.3 导出与恢复
+
+**导出**（登录态有效时执行一次）：
+
+```js
+const cookies = await ctx.cookies();
+fs.writeFileSync('cookies/maimai_cdp_backup.json',
+  JSON.stringify(cookies.filter(c => /maimai/.test(c.domain)), null, 1));
+```
+
+**恢复**（浏览器重启后执行）：
+
+```bash
+node mm_restore_login.js          # 工作区根目录，默认端口 9222
+```
+
+脚本做三件事：
+1. 读 `cookies/maimai_cdp_backup.json` + `xhs_cdp_backup.json`
+2. `ctx.addCookies()` 注入（注意 `expires: -1` 表示 session cookie）
+3. 访问社区页验证，输出 ✅/❌，退出码 0/1
+
+**cookie 格式转换**（备份是 Chrome DevTools 格式，Playwright 要转换）：
+
+```js
+const toPw = c => ({
+  name: c.name, value: c.value, domain: c.domain, path: c.path || '/',
+  expires: c.expires > 0 ? c.expires : -1,
+  httpOnly: !!c.httpOnly, secure: !!c.secure,
+  sameSite: c.sameSite === 'None' || c.sameSite === 'no_restriction' ? 'None'
+    : (c.sameSite === 'Strict' ? 'Strict' : 'Lax'),
+});
+```
+
+### 53.4 什么时候仍需重新扫码
+
+| 情况 | 判断依据 |
+|---|---|
+| `access_token` 过期 | 看备份文件的 `expires`，脉脉是 2026-12-18 |
+| 站点主动踢下线 | 在别处登录同一账号（脉脉单会话） |
+| cookie 被站点作废 | 恢复后仍跳登录页 |
+
+### 53.5 安全注意
+
+`cookies/*.json` 含真实凭证：
+- `.gitignore` 已忽略 `cookies/`
+- 分享 skill 前必须删除
+- 不要提交到公开仓库
+
+### 53.6 文件
+
+| 文件 | 用途 |
+|---|---|
+| `cookies/maimai_cdp_backup.json` | 脉脉 cookie 备份（32 条） |
+| `cookies/xhs_cdp_backup.json` | 小红书 cookie 备份（17 条） |
+| `crawler/mm_restore_login.js` | 恢复脚本（注入 + 验证） |
+
+---
+
+## 五十四、【已解决】覆盖率 6.5% 的真根因：解析器不认 `MM-DD` 日期（2026-11-19）
+
+> §四十九 记录覆盖率 4.8%，§五十二 记录 6.5%，都归因于「expand 没展开」。
+> **真根因是解析器的 `isTime` 只认 `YYYY-MM-DD`，而脉脉评论日期是 `MM-DD`（如 `08-24`）。**
+
+### 54.1 现象对比
+
+| 环节 | 数据 | 说明 |
+|---|---|---|
+| HTML 抓取 | 1.7MB / 17,671 字符 | ✅ **抓得完整** |
+| 解析后评论数 | 极低 | ❌ 解析失败 |
+| 修正后 | **95.7% 覆盖率** | ✅ |
+
+**同一次抓取，只改解析器，覆盖率从 6.5% 跳到 95.7%。**
+
+### 54.2 根因
+
+```js
+// 错的：只认完整日期
+const isTime = s => /^\d{4}-\d{2}-\d{2}$/.test(s) || /^(\d+小时前|\d+天前|刚刚|\d+分钟前)$/.test(s);
+
+// 对的：兼容 MM-DD
+const isTime = s => /^(\d{4}-)?\d{2}-\d{2}$/.test(s)
+  || /^(\d+小时前|\d+天前|\d+月前|\d+周前|刚刚|\d+分钟前|昨天|前天)$/.test(s);
+```
+
+**脉脉详情页评论区的日期格式**：
+
+| 时间远近 | 格式 | 示例 |
+|---|---|---|
+| 今年内 | `MM-DD` | `08-24` |
+| 跨年 | `YYYY-MM-DD` | `2024-12-15` |
+| 近期 | 相对时间 | `3小时前`、`2天前` |
+
+`isTime` 认不出 `MM-DD` → 评论块切分失败 → 所有评论被当成一条 → 解析出 0-1 条。
+
+### 54.3 教训：先看抓到的 HTML，再看解析
+
+**我之前的排查顺序错了**：
+
+```
+❌ 覆盖率低 → 猜 expand 没展开 → 改 expand → 重抓 2 小时 → 还是低
+✅ 覆盖率低 → 打开一个 html 看内容 → 发现评论都在 → 定位到解析器
+```
+
+**正确流程**：
+
+| 步骤 | 动作 | 判断 |
+|---|---|---|
+| 1 | 打开一个低覆盖帖的 html，数一下评论行 | HTML 里有评论 → 问题在解析 |
+| 2 | 没有评论 → 问题在抓取（expand） | |
+| 3 | 有评论但解析出 0 条 → 看解析器的切分规则 | |
+
+**一条命令就能定位**：
+
+```bash
+node -e "
+const j=JSON.parse(require('fs').readFileSync('<html文件>','utf8'));
+const t=j.html.replace(/<[^>]+>/g,'\n');
+const lines=t.split('\n').map(s=>s.trim()).filter(s=>s.length>1);
+const ci=lines.findIndex(s=>s==='评论');
+console.log('评论标记位置',ci,'| 评论后行数',lines.length-ci);
+"
+```
+
+### 54.4 同时修正：`mm_parse_comments.js` 也有同样问题
+
+两个解析器都要改，不能只改一个。
+
+### 54.5 最终数据
+
+| 项 | 数量 |
+|---|---:|
+| 帖子 | 447 |
+| 有效评论 | **16,788** |
+| 覆盖率 | **95.7%** |
+| 低覆盖帖（<50%） | 7 / 447 |
+
+
+---
+
+## 五十五、同事圈（公司圈）无法通过公开搜索触达（2026-11-19）
+
+### 55.1 入口
+
+脉脉导航栏「同事圈」→ `/company/gossip_discuss?webcid=<id>`。
+
+用户当前账号的公司圈 ID：`webcid=8ffuxL9L`（马上消费）。
+
+### 55.2 四种访问方式全部失败
+
+| 尝试 | 结果 |
+|---|---|
+| 直接访问 `/company/gossip_discuss?webcid=8ffuxL9L` | **406 暂无访问权限** |
+| 加 `&fr=community_pc` | 406 |
+| `/company/circle?webcid=` | 404 |
+| `/company/gossip_discuss/8ffuxL9L` | 404 |
+| 点击导航「同事圈」链接（带 referer） | SPA 拦截，URL 不变 |
+
+### 55.3 结论
+
+同事圈有**独立的鉴权逻辑**，不是简单的 cookie + URL 就能进。可能原因：
+- 需要 App 端 token
+- 需要额外的 header（如特定的 `x-` 头）
+- 服务端校验 referer 来源
+
+### 55.4 影响
+
+**马上消费的真实员工评价主要在同事圈里，公开搜索抓不到。**
+
+实测数据：2026 年公开语料中，提及马上消费的只有 4 帖 / 38 条评论。而用户能在同事圈看到「大量内容」。
+
+**这是该类公司的结构性数据缺口**：员工规模小 + 有独立圈子 → 公开流声量极低。
+
+### 55.5 下一步尝试方向
+
+1. 用户在浏览器里手动点进同事圈，把**实际 URL** 和**网络请求的 headers** 发出来
+2. 用 `bsk` 探路（它驱动的是用户主 Chrome，可能有不同的鉴权上下文）
+3. 放弃同事圈，改用其他渠道（牛客/小红书/职友集）补马上消费的语料
+
+---
+
+## 五十六、小红书「软限流」是我自己的 bug：32 篇 31% → 35 篇 97%（2026-11-26 用户要求查清后定位）
+
+> 这是 §四十「把现象当机制」的**第二次重犯**。区别是：上次错在推论（把 48 篇当配额），这次错在**根本没做归因实验就写进了报告**。
+
+| 场景 | 现象 | 对策（下次直接这么做） |
+|---|---|---|
+| 连续抓小红书详情，大量正文/评论为空，但 HTTP 正常、未跳验证码 | 32 篇只有 10 篇有正文，且呈 **「隔一篇成功一篇」** 的交替规律，第 6 篇后全空。我当场判定为「静默软限流」并写进了给用户的报告 | **交替失败 ≠ 平台限流，那是本地脚本状态问题。** 平台限流是「从某一篇起连续失败」。看到交替，先怀疑自己的 DOM 操作 |
+| 同样的笔记、同样的 profile、隔 1 小时重跑 | 不点「展开评论」直接读 DOM → 之前「空」的 3 篇全部拿到正文（24/511/611 字） | 归因第一步：**关掉可疑操作做单变量对照**。这一步只花 2 分钟，却能避免写错结论 |
+| 逐动作记录 URL + desc 长度 | 点「展开」后 URL 从 `/explore/<id>?xsec_token=…` 变成 `/explore`，`#detail-desc` 归零。点击明细显示命中了 **`去首页，发现更多笔记`** | 展开按钮必须**双重过滤**：容器限定（`.comment-item`/`.parent-comment`）+ 文本黑名单（`去首页|发现更多|更多笔记|下载|登录|广告|相关推荐`）。全页 `document.querySelectorAll('span,div,a')` + `/更多/` 正则必踩 |
+| 修复后连跑 | 35 篇 → 34 篇有正文（97%），1 篇纯图（评论照常拿 15 条）；81 次详情请求 **0 个 461** | 生产基线：`waitUntil:'commit'` + 等 4.2s + 6 轮安全展开，间隔 6–10s，约 4.5s/篇 |
+| 坑 3「不要靠 DOM 取正文，要拦 feed API」 | 本次实测 `api/sns/web/v1/feed` 返回 **61 字节空壳**（`{"code":0,"msg":"成功"}`），`#detail-desc` 反而稳定 | 该结论已在 `sites/xiaohongshu.com.md` 标注作废。**旧结论要定期用新数据复核，不能一直挂着** |
+
+### 56.1 三步归因法（写进 SOP，凡「抓不到」都先跑一遍）
+
+```
+1. 查 URL：page.url() 还在 /explore/<noteId> 吗？
+   → 不在 = 脚本把页面点跑了（本站坑 7 型）
+2. 查响应：有 461/471 或跳 captcha 吗？
+   → 有 = 真风控，立即熔断
+3. 查内容：URL 正常、desc=0，但评论有值？
+   → 是 = 纯图片/视频笔记，本来没正文，不是失败
+```
+
+三问走完还空，才允许怀疑平台限流。**任何「软限流/静默限流」的结论，必须先给出「关掉可疑操作后症状消失」的对照实验。**
+
+### 56.2 本次的元教训
+
+给用户的报告里写「触发软限流」是**有代价的**——它会让用户以为「平台封了我们，只能少抓点」，从而接受一个本可以 100% 解决的数据缺口。
+**凡是写进结论的「平台行为」，都要能指出是哪一行代码/哪一个响应得出的；指不出来的，只能写「疑似」，并且要标出验证方法。**
+
+### 56.3 落地位置
+
+- 规则正文：`sites/xiaohongshu.com.md` → 坑 7、详情页 DOM 安全操作规约、判据优先级、节流参数（已更新）
+- 可复用脚本：`F:/despseekharness/crawler/xhs_fixed_crawl.js`（安全展开 + URL 守卫 + 逐篇落盘）
+- 反例存档：`xhs_xqd_detail.js`（旧脚本，保留作为「不要这么写」的对照）
+
+---
+
+## 五十七、登录态「每天都要重登」的真正根因：profile 用错了，不是 token 过期（2026-11-27 实测，用户质疑后排查）
+
+| 场景 | 现象 | 对策（已实现） |
+|---|---|---|
+| 脉脉/小红书「昨天刚登录，今天新窗口又要登录」 | 起的是 `profiles/unified`（空壳），登录态实际在 `profiles/maimai.cn` | 开工前读 `profiles/LEDGER.md` 按台账取 profile；`node lib/research.js --doctor` 30 秒定位 |
+| 只看 `cookies/*.json` 判过期 | `seid`/`session` 天天过期 → 误报"每天要重登" | 登录判据只看 `access_token`（约 30 天）；`--doctor` 已内置此判据 |
+| 小红书 CDP 模式搜索区空白 | cookie 在文件里、profile 里没有，引擎不注入 | `research.js` 已默认注入 `cookies/xiaohongshu.json`（`--no-xhs-inject` 可关） |
+| 工具起不来 Chrome（旧结论） | 前台调用被 Job Object 回收 | 后台托管启动（`run_in_background`）+ 非默认 user-data-dir，已实测可行 |
+
+### 57.1 症状与用户原话
+
+> 「我昨天刚登录完脉脉，今天的新窗口又需要我登录……如果是你没有复用登录态导致我每次手动登录，则需要优化登录态保存和复用流程。」
+
+第一反应很容易误判成「脉脉强制每日登录」。**实测证明不是。**
+
+### 57.2 三层根因（按贡献度排序）
+
+**第一层（真凶）：agent 用了一个空的 profile。**
+- 登录态真实存放在 `profiles/maimai.cn/`（其 `Default/Network/Cookies` 最后写入时间 = 用户上次登录时间）。
+- 而 SKILL.md §3.3.1 写着「统一 profile（`profiles/unified`）是多站点首选」，agent 照着启动了 `unified` —— 那是**新建的空库**，自然要求登录。
+- 同一份登录态，切到 `maimai.cn` profile 后**立即恢复正常**（社区首页、用户菜单、可发动态全部在）。
+
+**第二层（复发机制）：文档里两套方案并存且没有裁决。**
+§3.3「每站点一个 profile」与 §3.3.1「统一 profile 多站点首选」同时存在，谁是真源没写。只要并存，下一次 agent 还会挑错。
+
+**第三层（判断干扰）：`cookies/maimai.json` 里的短效字段是假线索。**
+`seid`、`session`、`csrftoken`、`HWWAFSESID` 都是 SESSION / 24h 级，导出后往往已过期；**但真正决定登录的是 `access_token`，有效期约 30 天**。
+
+### 57.3 脉脉 Cookie 生命周期（2026-11-27 实测，别再被 seid 骗）
+
+| Cookie | 有效期 | 是否决定登录 | 说明 |
+|---|---|---|---|
+| `access_token` | **约 30 天** | ✅ 是 | 2026-11-27 查看：有效至 2026-12-26 |
+| `u` / `u.sig` | 约 30 天 | ✅ 是 | 与 access_token 同批 |
+| `channel` / `maimai_version` | 约 30 天 | 辅助 | — |
+| `seid` | 24h | ❌ 否 | **过期也能正常浏览**（实测缺 seid 仍可用） |
+| `session` | 24h | ❌ 否 | 同上 |
+| `guid` | 约 5 天 | 辅助 | — |
+| `_buuid` / `AGL_USER_ID` / `__snaker__id` | 1 年 | ❌ 否 | 设备指纹 |
+
+**结论：脉脉登录态能撑 3~4 周，不是每日登录站。** 判断登录态**只看 `access_token` 是否存在且未过期**，不要看 seid/session。
+
+### 57.4 30 秒判别法：是「用错 profile」还是「真过期」
+
+```bash
+# 1) 看登录态写在哪个 profile（谁最近被写过，登录就在哪）
+for p in <引擎根>/profiles/*/; do
+  echo -n "$p "; stat -c '%y' "$p/Default/Network/Cookies" 2>/dev/null || echo "(无 Cookies 库)"
+done
+
+# 2) 用该 profile 起浏览器后，直接读 cookie（不用打开页面，避免卡住）
+#    access_token 在 → 登录态活着；不在 → 真过期，让用户扫一次
+```
+
+判别表：
+
+| 现象 | 结论 |
+|---|---|
+| 目标 profile 的 Cookies 库是**几分钟前刚建的**、体积 ~20KB | **agent 用错了 profile**（用了空库） |
+| Cookies 库是**上次登录时间**、且里面有 `access_token` | 登录态在，问题在参数/端口/profile 传错 |
+| profile 里 `access_token` 缺失或已过期 | **真过期**，走 Phase 5 让用户扫一次 |
+
+### 57.5 正解（已落机器层）
+
+1. **单一真源 + 台账**：`profiles/LEDGER.md` 记录「站点 → profile / cookie 文件 → 最后验证时间」，agent 开工前先读台账，**禁止临场选 profile**。
+2. **`--doctor` 登录态自检**：`node lib/research.js --doctor` 一次性报告各站登录态（profile 路径、access_token 是否存在与到期时间），不用打开页面、不烧风控配额。
+3. **固定启动命令**：`tools/start-crawl-chrome.cmd`（固定端口 + 固定 profile，**不杀任何 Chrome 进程**）。
+
+### 57.6 反例（不要这么干）
+
+- ❌ 看到「要登录」就先让用户扫码 —— 先查 profile 对不对，80% 的情况根本不用重登。
+- ❌ 只检查 `cookies/*.json` 的过期时间就判定「登录失效」—— seid/session 天天过期，会误报。
+- ❌ 为图省事随手用 `profiles/unified` —— 那是空壳，除非台账里明确写着它装着该站登录态。

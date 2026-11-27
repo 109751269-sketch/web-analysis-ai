@@ -1,10 +1,10 @@
 {
   "host": "maimai.cn",
-  "updatedAt": "2026-11-13T12:58:52.296Z",
-  "source": "maimai_topic_salaryrank",
+  "updatedAt": "2026-11-27T13:27:59.237Z",
+  "source": "maimai_search_jindie_detail",
   "notes": "maimai 反爬：必须有头模式（headless=false 会退回登录页）",
-  "learnedAt": "2026-11-13T12:58:52.296Z",
-  "learnedSamples": 10479,
+  "learnedAt": "2026-11-27T13:27:59.237Z",
+  "learnedSamples": 300,
   "antiBot": {
     "headless": false,
     "verifyWaitTimeout": 180000,
@@ -69,7 +69,7 @@
       }
     ],
     "pages": [],
-    "limit": 600
+    "limit": 300
   },
   "interaction": {
     "tabs": []
@@ -79,6 +79,6 @@
     "buttonText": ""
   },
   "scroll": {
-    "rounds": 150
+    "rounds": 70
   }
 }

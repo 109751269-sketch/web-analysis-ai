@@ -151,7 +151,9 @@ function build(ledger) {
       : ['', `待验证 · ${r.detail || ''}`];
     const basisRows = (c.basis || []).map(b => {
       const v = VERDICT[b.verdict] || ['gray', b.verdict || '未审'];
-      const role = b.role === 'primary' ? '<span class="tag neg">主依据</span>' : '<span class="tag gray">辅助</span>';
+      const role = b.role === 'primary' ? '<span class="tag neg">主依据</span>'
+        : b.role === 'new' ? '<span class="tag good">新增依据</span>'
+        : '<span class="tag gray">辅助</span>';
       return `<tr>
         <td>${role}</td>
         <td>${esc(b.summary || b.ref)}${b.quant ? `<div class="quant">${String(b.quant).split('｜').map(x => `<div>${esc(x.trim())}</div>`).join('')}</div>` : ''}${b.ref && b.summary ? `<div class="small" style="margin-top:3px">${esc(b.ref)}</div>` : ''}</td>
@@ -272,45 +274,39 @@ function build(ledger) {
     <div class="note" style="margin:10px 0 14px">
       <strong style="color:var(--txt)">怎么读下面这张表</strong>
       <ul class="small" style="margin:8px 0 0">
-        <li><strong>样本 N 次</strong>：历史上这个信号一共触发过多少次。样本越少，结论越不可靠。</li>
-        <li><strong>N 日上涨 x%</strong>：信号出现后第 N 天，BTC 收盘价高于信号当日收盘价的比例。只要求「涨了」，涨多少都算。</li>
-        <li><strong>N 日触及 y%</strong>：信号出现后 N 天内，BTC <em>任意一天的最高价</em>曾涨到目标幅度（本次为 +11.85%，即 67,057 → 75,000）的比例。这个要求比「上涨」高得多。</li>
-        <li><strong>基准 z%</strong>：不看信号、随便挑一天进场的同口径命中率。2024-2026 年市场整体偏涨，所以基准本身就有 51%~54%。</li>
-        <li><strong>超额 = 信号 − 基准</strong>。只有超额为正，信号才有价值；等于基准说明这个依据等于没看。</li>
+        <li><strong>事件</strong>：连续触发日合并成一个事件。例如连跌 5 天只算 1 次，不是 5 次——否则同一波行情会被重复计数，样本虚高。</li>
+        <li><strong>命中率</strong>：该信号出现后 30 天，BTC 收盘价朝预期方向走的比例。</li>
+        <li><strong>同日基准</strong>：信号出现日前后 45 天内，随机挑一天进场的同向命中率。这是关键对照——它扣掉了「那段时间本来就在涨/跌」的红利。</li>
+        <li><strong>超额 = 命中率 − 同日基准</strong>。正数才有价值，等于基准说明这个依据等于没看。</li>
+        <li><strong>z</strong>：超额相对随机波动的倍数。z &gt; 2 算有苗头，z &gt; 3 才算强，z &gt; 5 很稳。本页 24 个信号检验，Bonferroni 门槛是 z ≈ 3.2。</li>
       </ul>
     </div>
     ${audits.length ? `<table>
       <tr>
-        <th style="width:170px">检验口径</th>
-        <th style="width:44px">方向</th>
-        <th class="num" style="width:60px">样本</th>
-        <th class="num" style="width:88px">7 日</th>
-        <th class="num" style="width:88px">14 日</th>
-        <th class="num" style="width:88px">30 日</th>
-        <th style="width:110px">三段一致性</th>
-        <th style="width:76px">判定</th>
+        <th style="width:190px">依据</th>
+        <th style="width:52px">方向</th>
+        <th class="num" style="width:56px">事件</th>
+        <th class="num" style="width:64px">命中率</th>
+        <th class="num" style="width:64px">同日基准</th>
+        <th class="num" style="width:62px">超额</th>
+        <th class="num" style="width:46px">z</th>
+        <th style="width:58px">判定</th>
       </tr>
       ${audits.map(a => {
-        const cell = h => h && !Number.isNaN(h.win)
-          ? `<td class="num">${h.win.toFixed(1)}%<div class="small">基准 ${h.base.toFixed(1)}%</div><div class="small ${h.edge >= 0 ? 'rise' : 'fall'}">${h.edge >= 0 ? '+' : ''}${h.edge.toFixed(1)}pt</div></td>`
-          : `<td class="num small">—</td>`;
-        const byH = {}; for (const h of (a.horizons || [])) byH[h.d] = h;
-        const th = a.thirds;
-        const thCell = Array.isArray(th)
-          ? th.map(x => `<span class="${x >= 0 ? 'rise' : 'fall'}">${x >= 0 ? '+' : ''}${x}pt</span>`).join(' / ')
-          : '<span class="small">—</span>';
-        const vTag = /^无效|劣于|无预测/.test(a.verdict) ? 'warn' : a.verdict === '观察' ? 'neg' : a.verdict === '样本不足' ? 'gray' : 'good';
-        const n = byH[30]?.n ?? byH[14]?.n ?? byH[7]?.n ?? '—';
-        return `<tr>
-          <td>${esc(a.claim)}${a.note ? `<div class="small" style="margin-top:4px">${esc(a.note)}</div>` : ''}</td>
-          <td>${a.dir === 'up' ? '<span class="tag bull">看涨</span>' : '<span class="tag bear">看跌</span>'}</td>
-          <td class="num">${n}</td>
-          ${cell(byH[7] || { win: NaN, base: NaN, edge: NaN })}
-          ${cell(byH[14] || { win: NaN, base: NaN, edge: NaN })}
-          ${cell(byH[30] || { win: NaN, base: NaN, edge: NaN })}
-          <td class="small">${thCell}</td>
-          <td><span class="tag ${vTag}">${esc(a.verdict)}</span></td>
-        </tr>`;
+        const rows = (a.table || []).map(r => {
+          const vTag = r.v === '强' ? 'good' : r.v === '中' ? 'neg' : r.v === '无效' ? 'warn' : 'gray';
+          return `<tr>
+            <td class="small">${esc(r.label)}</td>
+            <td>${a.dir === 'down' ? '<span class="tag bear">看跌</span>' : '<span class="tag bull">看涨</span>'}</td>
+            <td class="num">${r.ev}</td>
+            <td class="num">${r.hit.toFixed(1)}%</td>
+            <td class="num">${r.base.toFixed(1)}%</td>
+            <td class="num ${r.edge >= 0 ? 'rise' : 'fall'}">${r.edge >= 0 ? '+' : ''}${r.edge.toFixed(1)}pt</td>
+            <td class="num">${r.z.toFixed(2)}</td>
+            <td><span class="tag ${vTag}">${esc(r.v)}</span></td>
+          </tr>`;
+        }).join('');
+        return `<tr><td colspan="8" style="background:var(--panel2);font-weight:600">${esc(a.claim)}</td></tr>${rows}`;
       }).join('')}
     </table>` : `<div class="empty">暂无审查记录</div>`}
     <p class="small" style="margin-bottom:0">全样本基准 = 同期任意交易日的同口径命中率（不挑信号）。1000 天日线，2024-02-19 ~ ${today}。超额 = 信号命中 − 基准，正才算有效。</p>

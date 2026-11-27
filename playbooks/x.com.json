@@ -1,8 +1,10 @@
 {
   "host": "x.com",
-  "updatedAt": "2026-10-31T04:27:14.637Z",
-  "source": "x_24h_20261031",
+  "updatedAt": "2026-11-14T14:25:11.432Z",
+  "source": "x_btc_20261114",
   "notes": "X 时间线虚拟滚动必须 incremental；【排序菜单：单击「正在关注」即弹出（role=menu 排序方式 / menuitem 热门|最近），任务里 tabs 用默认单击，不要加 dblclick】—— 实测双击会让菜单开了又关，导致下一项「最近」found:false（这是 60 条采集失败的根因，已由 x_recent_fix / x_recent_500 两次跑通验证）；limit 要按真实需求给足（24h 关注流约 500 条原始 / 430 条去重），limit 60 只能覆盖 1 小时；推文正文富文本用 tweetContent；作者名可含空格/全角（正则已兼容），「已转帖」前缀会并入作者名；关注流混入广告推文（含「广告」字样），dropNoise:true 可清零；最近排序下 15h 以后条目稀少属正常（北京时间凌晨）。；自动学习（501 条样本）",
+  "learnedAt": "2026-11-14T14:25:11.432Z",
+  "learnedSamples": 500,
   "antiBot": {
     "headless": false,
     "verifyWaitTimeout": 1800000

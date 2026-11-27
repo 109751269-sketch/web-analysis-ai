@@ -14,3 +14,5 @@ topics/*/raw/
 # 本技能在 ~/.agents/skills 下是唯一实体，.claude / .workbuddy 下同名目录均为指向此处的符号链接
 cookies/
 profiles/
+# 例外：登录态台账为人工维护的元数据（不含任何 cookie 值），必须入库
+!profiles/LEDGER.md

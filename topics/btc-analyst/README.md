@@ -1,7 +1,8 @@
-# BTC 博主预测能力评测管线（v4 · 2026-11-13）
+# BTC 博主评测 + 信号有效性研究（v9 · 2026-11-16）
 
 > `web-analysis-ai` 技能的专题档案。**只保留现行代码与最新结论**；已废弃的 v1–v3 打分脚本（`score_final.js` / `ledger.js` / `sim_trade.js` / `build_html.js`）已于 2026-11-13 删除，历史报告页面仍在 `btc-report` 仓库留档。
 > 数据外置在工作区（`F:\despseekharness\crawler\`），不进本仓库。
+> **读法**：结论看 `FINDINGS.md`；信号口径看 `SIGNAL_SPEC.md`；**做走势预判看 `FORECAST_SPEC.md`**；博主评分口径看 `SCORING.md`；版本怎么变的看 `CHANGELOG.md`。
 
 ## 回答什么问题
 
@@ -13,12 +14,16 @@
 
 | 文件 | 作用 |
 |---|---|
+| `FINDINGS.md` | **最新结论**：谁有证据、哪些信号有效、能不能跟 |
+| `SIGNAL_SPEC.md` | **信号口径唯一来源**：M1/M3 双口径、A~E 评级、双窗口规则、MAE 入场、速度比出场 |
+| `FORECAST_SPEC.md` | **走势预判输出规格**（用户指定模板）：六步流程、美股经 bsk 取数、历史类比分组、三个问题、作废条件与弱点 |
+| `COINGLASS_PIPELINE.md` | **指标抓取管线**：加密信封→钩子截获的原理、222 项菜单覆盖、六种数据形态、七个坑 |
+| `CHANGELOG.md` | **版本迭代记录**：v1→v9 改了什么、结论怎么变、犯过哪些错 |
 | `SCORING.md` | **先读这个**：哪些脚本是权威、哪些已废弃、口径改了怎么升版本 |
 | `scoring.config.json` | **口径唯一来源**：周期天数、方向阈值、基准邻域、权重、门槛、档位切线、四个拐点节点 |
 | `score_periodic.js` | 周期快照评分器：按 `asof` 截断行情 → 大周期终点方向 ≥10% 结算 → 扣同日基准 → 顶底提前预判加权 → 样本门槛 → 输出 `scorecard_<asof>.json/.md` |
 | `verify_calls.js` | 观点承诺台账判定器：`down`/`up`/`bottom`/`reject` 四类判据写死，到期自动结算 |
 | `PRED_SPEC.md` | 给 LLM 的抽取规范（date/dir/target/level/**horizon**/quote） |
-| `FINDINGS.md` | **最新结论**：谁有证据、谁没有、能不能跟 |
 | `paths.js` | 数据根解析（`BTC_DATA_DIR` > 工作区 > 本地 `data/`） |
 | `freeze_digests.js` | 推文冻结成 `[YYYY-MM-DD] 正文` 快照，保证可复现 |
 | `audit_preds.js` | 防编造：每条 `quote` 回原文 substring 校验，必须 0 未命中 |

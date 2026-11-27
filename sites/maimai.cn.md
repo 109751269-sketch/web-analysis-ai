@@ -93,6 +93,51 @@ const ctx = await chromium.launchPersistentContext(SKILL + '/profiles/maimai.cn'
 
 如「公司印象大爆料 15122 条帖子」，实际能滚到的取决于页面加载和去重，报告中两个数都写。
 
+### 坑 6：列表页正文被截断到 ~78 字，必须进详情；而搜索页卡片「点了不跳转」（2026-11-27 实测）
+
+**症状 1 — 正文截断。** 搜索页 / 列表页的卡片正文只渲染前 ~78 字，末尾补 `...`。
+典型受害者是「爆料各司工时强度」模板帖：截断点恰好落在 `⏰上班时间...` 之后，
+**上班/下班时间双双丢失**，只剩「📍公司：金蝶 💼部门：技术部 ⏰上班时间...」。
+→ 想在列表层直接拿工时/年终奖字段是不可能的，**必须进详情页**。
+
+**症状 2 — 卡片没有 href，也没有 role=button。**
+搜索页卡片结构是 `LI.list-group-item.cursor-pointer`，`_link` 恒为空，
+引擎 `clickCardAt` 的 `[role=button]` 兜底选择器在这种页面上**只能命中 2 个无关元素，点击后 URL 不变**，
+日志表现为：`可点卡片 2 张｜进入详情 0 次｜点不动 2 次`，评论区直接 `linksExhausted` 收工。
+
+**真实交互：点击会在新标签页打开详情。**
+`li.click()` 后 `context.pages()` 数量 +1，新页 URL 形如
+`https://maimai.cn/community/gossip-detail/<gid>?gid=...&egid=...`。
+
+**正确写法（已验证可跑）**：
+
+```js
+const before = ctx.pages().length;
+await li.click({ timeout: 6000 });
+let detail = null;
+for (let k = 0; k < 12; k++) {           // 轮询等新标签，别硬等 navigation
+  await sleep(600);
+  const ps = ctx.pages();
+  if (ps.length > before) { detail = ps[ps.length - 1]; break; }
+}
+const raw = await detail.evaluate(() => document.body.innerText);
+await detail.close();                     // 必须关，否则标签页堆积
+```
+
+**详情页 innerText 结构（按序切分即可）**：
+
+```
+返回 / 来自 <公司>同事圈… / <作者> / <日期>·<职位>·<工龄> / <话题名> / <正文>
+/ 发布于 <地区> / 收藏 N / 你觉得这条帖子：… / 友善发言 / @AI小脉 / 发送 / 评论 / 默认
+/ <评论作者> / <身份> / <评论正文> / <日期> / <地区> … / 加载中
+```
+
+- 正文段：`来自…\n` 之后 → `你觉得这条帖子` 之前
+- 评论段：`友善发言` 之后 → `加载中` 之前，按「作者 / 身份 / 正文 / 日期(MM-DD 或 YYYY-MM-DD) / 地区」五元组循环
+- 楼主回复以 `楼主：` 前缀出现在正文位置；`查看全部N条回复>` 是折叠占位，需点开才有
+
+**代价与配额**：每篇约 2–3s（点击 + 等待 + 读取），30 篇 ≈ 90s；不占搜索配额（不重新搜索）。
+
 ---
 
 ## 采集脚本（工作区）
