@@ -486,6 +486,21 @@ class RiskControlError extends Error {
 
 > 结构校准可用工作区脚本 `probe_channel_comments.js`；旧版脉脉专用实现留档于 `harvest_comments.js`。
 
+### 新增扩展参数（2026-11-29，写在 extract.comments 里）
+
+| 参数 | 默认 | 作用 |
+|---|---|---|
+| `clickCardSelector` | ''（退回 `[role=button]`） | 指定卡片选择器。脉脉用 `li.list-group-item` |
+| **`clickOpensNewTab`** | `false` | **点击卡片会开新标签时必开**。改为轮询 `context.pages()`，把新标签当详情页抓，抓完只关该标签 |
+| `newTabWaitMs` | 10000 | 等新标签出现的上限 |
+| `detailEntry` | `auto` | `link` / `click` / `auto` |
+| `refill` | false | 对已抓但偏少的记录重抓合并 |
+| `sortBy` | `index` | `engage`（互动量降序）/ `textLen` |
+
+> **判别开不开 `clickOpensNewTab`**：手动点一张卡片，看浏览器**有没有多一个标签**。
+> 多标签 → 开；当前页直接跳 → 不开（开了会干等一个永不到来的标签）。
+> 详见 `sites/maimai.cn.md` 坑 10。
+
 ### Phase 3.4.1 — 评论采集三档路径（2026-11-09 定版，先选档再动手）
 
 评论这条链路上有**两种完全不同的工具**，选错就是白跑：引擎 `lib/comments.js` 是**无人值守的批量器**，browser-skill（`bsk`）是**贴着用户真实浏览器的手工台**。按下面三档选，不要凭感觉混用。
